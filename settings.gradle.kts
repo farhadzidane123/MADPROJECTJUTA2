@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "UMDailyPlanner"
 include(":app")
+include(":core")
