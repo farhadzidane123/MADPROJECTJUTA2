@@ -1,0 +1,7 @@
+dayOfWeek,startTime,endTime,courseCode,title,locationNodeId,isOutdoor
+Monday,09:00,11:00,WIA2007,"Mobile Application Development",FSKTM,false
+Monday,14:00,16:00,WIA2001,"Database Systems, Lecture",DK1_FSKTM,false
+Tuesday,10:00,12:00,GIG1013,"Ethics and Civilization",DEWAN_TUNKU_CANSELOR,false
+Wednesday,16:00,18:00,UM_SPORT,"Outdoor Track Training",UM_ARENA,true
+Thursday,08:30,10:30,WIA2005,"Algorithm Design and Analysis",FSKTM,false
+Friday,10:00,12:00,WIA2002,"Software Engineering",FSKTM,false
