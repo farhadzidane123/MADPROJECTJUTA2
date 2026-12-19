@@ -35,8 +35,8 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun DailyPlannerUMTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    // Dynamic color disabled so heat-risk colors and contrast remain consistent
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
