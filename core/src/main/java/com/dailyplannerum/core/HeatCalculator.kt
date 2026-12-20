@@ -1,5 +1,6 @@
 package com.umdailyplanner.core
 
+import com.dailyplannerum.core.HourlyWeather
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
@@ -11,6 +12,12 @@ data class HeatResult(
     val humidity: Double,
     val heatIndexC: Double,
     val risk: HeatRisk
+)
+
+data class HourlyHeatResult(
+    val hourIso: String,
+    val weather: HourlyWeather,
+    val heat: HeatResult
 )
 
 // "Anything below upperExclusiveC maps to this risk level."
@@ -35,23 +42,24 @@ data class HeatThresholds(val bands: List<HeatBand>, val source: String) {
 object HeatCalculator {
 
     fun heatIndexC(tempC: Double, rh: Double): Double {
+        val clampedRh = rh.coerceIn(0.0, 100.0)
         val t = tempC * 9 / 5 + 32   // the published formula works in Fahrenheit
-        val simple = 0.5 * (t + 61.0 + (t - 68.0) * 1.2 + rh * 0.094)
+        val simple = 0.5 * (t + 61.0 + (t - 68.0) * 1.2 + clampedRh * 0.094)
 
         // The full regression is only valid once conditions are already hot.
         val hiF = if ((simple + t) / 2 < 80) {
             simple
         } else {
-            var hi = -42.379 + 2.04901523 * t + 10.14333127 * rh -
-                    0.22475541 * t * rh - 0.00683783 * t * t -
-                    0.05481717 * rh * rh + 0.00122874 * t * t * rh +
-                    0.00085282 * t * rh * rh - 0.00000199 * t * t * rh * rh
+            var hi = -42.379 + 2.04901523 * t + 10.14333127 * clampedRh -
+                    0.22475541 * t * clampedRh - 0.00683783 * t * t -
+                    0.05481717 * clampedRh * clampedRh + 0.00122874 * t * t * clampedRh +
+                    0.00085282 * t * clampedRh * clampedRh - 0.00000199 * t * t * clampedRh * clampedRh
             // Published corrections for extreme humidity. The high-humidity one
             // matters here, since Malaysian afternoons can exceed 85% RH.
-            if (rh < 13 && t in 80.0..112.0) {
-                hi -= ((13 - rh) / 4) * sqrt((17 - abs(t - 95)) / 17)
-            } else if (rh > 85 && t in 80.0..87.0) {
-                hi += ((rh - 85) / 10) * ((87 - t) / 5)
+            if (clampedRh < 13 && t in 80.0..112.0) {
+                hi -= ((13 - clampedRh) / 4) * sqrt((17 - abs(t - 95)) / 17)
+            } else if (clampedRh > 85 && t in 80.0..87.0) {
+                hi += ((clampedRh - 85) / 10) * ((87 - t) / 5)
             }
             hi
         }
@@ -63,9 +71,21 @@ object HeatCalculator {
         rh: Double,
         thresholds: HeatThresholds = HeatThresholds.DEFAULT
     ): HeatResult {
-        val hi = heatIndexC(tempC, rh)
+        val clampedRh = rh.coerceIn(0.0, 100.0)
+        val hi = heatIndexC(tempC, clampedRh)
         val risk = thresholds.bands.firstOrNull { hi < it.upperExclusiveC }?.risk
             ?: HeatRisk.VERY_HIGH
-        return HeatResult(tempC, rh, (hi * 10).roundToLong() / 10.0, risk)
+        return HeatResult(tempC, clampedRh, (hi * 10).roundToLong() / 10.0, risk)
+    }
+
+    fun assessHourly(
+        hourly: List<HourlyWeather>,
+        thresholds: HeatThresholds = HeatThresholds.DEFAULT
+    ): List<HourlyHeatResult> = hourly.map { entry ->
+        HourlyHeatResult(
+            hourIso = entry.hourIso,
+            weather = entry,
+            heat = assess(entry.tempC, entry.humidityPercent, thresholds)
+        )
     }
 }
