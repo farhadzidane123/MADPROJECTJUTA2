@@ -1,4 +1,4 @@
-package com.DailyPlannerUM.ui.theme
+package com.dailyplannerum.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

@@ -1,4 +1,4 @@
-package com.DailyPlannerUM
+package com.dailyplannerum
 
 import org.junit.Test
 

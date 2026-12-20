@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.DailyPlannerUM"
+    namespace = "com.dailyplannerum"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.DailyPlannerUM"
+        applicationId = "com.dailyplannerum"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
