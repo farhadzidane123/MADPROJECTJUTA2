@@ -119,4 +119,42 @@ class HydrationAdvisorTest {
         assertNull(plan.windows.first().peakHeatIndexC)
         assertTrue(plan.reminders.isEmpty())
     }
+
+    @Test
+    fun borderlineWarmHour_triggersReminderOnlyForHighHeatSensitivity() {
+        // 28.5C at 70% RH -> Heat Index ~31.1C: LOW under NORMAL (<32C), MODERATE under HIGH (<30C threshold)
+        val classes = listOf(
+            ClassEntry("MON", "09:00", "10:00", "OUT105", "Morning Drill", "UM_ARENA", isOutdoor = true)
+        )
+        val forecast = makeHourlyHeat(
+            Triple("2026-04-16T09:00", 28.5, 70.0)
+        )
+
+        val normalPlan = HydrationAdvisor.advise(
+            classes = classes,
+            hourlyHeat = forecast,
+            heatSensitivity = HeatSensitivity.NORMAL
+        )
+        val highSensitivityPlan = HydrationAdvisor.advise(
+            classes = classes,
+            hourlyHeat = forecast,
+            heatSensitivity = HeatSensitivity.HIGH
+        )
+        val lowSensitivityPlan = HydrationAdvisor.advise(
+            classes = classes,
+            hourlyHeat = forecast,
+            heatSensitivity = HeatSensitivity.LOW
+        )
+
+        assertEquals(HeatRisk.LOW, normalPlan.windows.first().peakRisk)
+        assertTrue(normalPlan.reminders.isEmpty())
+
+        assertEquals(HeatRisk.MODERATE, highSensitivityPlan.windows.first().peakRisk)
+        assertEquals(1, highSensitivityPlan.reminders.size)
+        assertEquals("08:45", highSensitivityPlan.reminders.first().remindAtTime)
+        assertTrue(!highSensitivityPlan.reminders.first().message.contains("ml", ignoreCase = true))
+
+        assertEquals(HeatRisk.LOW, lowSensitivityPlan.windows.first().peakRisk)
+        assertTrue(lowSensitivityPlan.reminders.isEmpty())
+    }
 }
