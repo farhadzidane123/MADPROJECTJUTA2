@@ -1,15 +1,14 @@
 # PROJECT_CONTEXT.md — UM Daily Planner with Heat and Hydration Guide
 
 > Canonical, tool-agnostic context for every teammate and every AI coding agent (Claude Code, Cursor, Codex, Copilot, Antigravity, Gemini, etc.).
-> **Last reviewed:** 19 Dec 2026 (against team decisions reported since the 17 Dec snapshot of `MADPROJECTJUTA2-main`, baseline commit `5ee1deef` on `main`).
-> **Summary of changes (17–19 Dec):**
-> - Package naming standardised to lowercase `com.dailyplannerum` (`:app`) and `com.dailyplannerum.core` (`:core`); prototype anomalies A1–A3 and A5 removed from `main` (originals preserved on `backup-teammate-prototype`).
-> - Build baseline (A7) reported working (exact JDK version still to be recorded in Section 8).
-> - Firebase Auth (Option B: Email/Password) and Firestore (`users/{uid}` with owner-only security rules) confirmed; `app/google-services.json` added to `.gitignore`.
-> - Weather source set to Open-Meteo with a local sample JSON fallback.
+> **Last reviewed:** 20 Dec 2026 against live `main` (see [`AGENT_HANDOFF_PROGRESS.md`](AGENT_HANDOFF_PROGRESS.md) for the file-by-file M1 & M3 implementation and integration hooks).
+> **Summary of changes (17–20 Dec):**
+> - Package naming standardised across both modules (`com.dailyplannerum` in `:app`, `com.dailyplannerum.core` in `:core`, including `HeatCalculator.kt` & tests); prototype anomalies A1–A6, A10–A12 resolved on `main` (originals preserved on `backup-teammate-prototype`).
+> - Shared contracts (`SharedContracts.kt`), reusable UI components (`SharedComponents.kt`), version catalog entries (`firebase-bom`, `navigation-compose`, `work-runtime-ktx`), and root `AppNavHost` bottom navigation are merged on `main`.
+> - **Module 1 (UI, CSV parser, validation, PDPA preferences)** and **Module 3 (Heat & Hydration Guide, `HeatSensitivity` personalization, Open-Meteo client, `WeatherCache`, `sample_weather.json`, 31 `:core` unit tests)** are implemented and wired together on `main`.
+> - Firebase Auth (`AuthRepository`) and Firestore (`UserRepository` under `users/{uid}`) remain to be wired by Architect & Backend Dev; `app/google-services.json` is gitignored.
 > - **Cloud Functions and FCM are out of scope for the 21 Dec freeze**; M4 uses local notifications only.
-> **Note:** Team-reported items above have not been re-verified against live Git history. Sections 6.1 and 7.1 reflect the 17 Dec snapshot—re-check against current `main` before relying on file paths or template statuses.
-> **Rule of thumb:** if this file says **[PLANNED]**, it does not exist in the repo yet. Do not write code or docs that assume it does.
+> **Rule of thumb:** if this file says **[PLANNED]**, it does not exist in the repo yet. Always check [`AGENT_HANDOFF_PROGRESS.md`](AGENT_HANDOFF_PROGRESS.md) and live source files before assuming something is missing.
 
 Status tags used below:
 - **[DONE]** compiled into a module and working
@@ -159,19 +158,24 @@ Guardrails for any AI/LLM code:
 | Java | source/target compatibility 11. Daemon JVM toolchain file requests JDK **25** | `gradle/gradle-daemon-jvm.properties` |
 | Gradle wrapper | **8.9** (`gradle-8.9-bin.zip`) | `gradle/wrapper/gradle-wrapper.properties` |
 | Gradle settings | configuration cache ON, JVM args `-Xmx2048m`, `FAIL_ON_PROJECT_REPOS` with `google()` + `mavenCentral()`, foojay toolchain resolver 1.0.0 | `gradle.properties`, `settings.gradle.kts` |
-| `:app` dependencies | Compose (BOM, ui, graphics, tooling-preview, material3), activity-compose, core-ktx, lifecycle-runtime-ktx, `project(":core")`, `kotlinx-coroutines-android:1.9.0` (hard-coded, not in the version catalog) | `app/build.gradle.kts` |
+| `:app` dependencies | Compose (BOM, ui, graphics, tooling-preview, material3), activity-compose, navigation-compose (`2.8.9`), core-ktx, lifecycle-runtime-ktx, `project(":core")`, `kotlinx-coroutines-android:1.9.0` (hard-coded). Version catalog also declares `firebase-bom` (`33.10.0`), `firebase-auth`, `firebase-firestore`, `work-runtime-ktx` (`2.10.0`), and `google-services` plugin (`4.4.2`) ready to apply | `app/build.gradle.kts`, `libs.versions.toml` |
 | `:core` dependencies | appcompat, core-ktx, material; test: junit 4.13.2, `org.json:json:20240303` (hard-coded). **No Compose, no Kotlin plugin applied explicitly** | `core/build.gradle.kts` |
 | Test libs | JUnit 4.13.2; androidTest: androidx junit 1.3.0, espresso 3.7.0, compose ui-test-junit4 | `libs.versions.toml` |
 | Release build | `optimization { enable = true ... }` (AGP 9 DSL) | `app/build.gradle.kts` |
-| Manifest | `:app` declares `INTERNET` only. No location, notification, or other permissions. `allowBackup="true"` with the unedited template backup/data-extraction rules. `:core` manifest is empty | manifests, `res/xml/*` |
+| Manifest | `:app` declares `INTERNET` only. No location, notification, or other permissions. `allowBackup="true"` with the unedited template backup/data-extraction rules (A8 open). `:core` manifest is empty | manifests, `res/xml/*` |
 
-**Not configured in the 17 Dec Gradle snapshot:** Firebase / `google-services` plugin, any networking client (Retrofit, Ktor, OkHttp), JSON/serialization library, maps SDK, Room/DataStore, Navigation, WorkManager/notifications, any LLM SDK, instrumented UI tests beyond the template.
+**Not yet applied in `app/build.gradle.kts` (20 Dec `main`):** `google-services` plugin + Firebase libraries (declared in `libs.versions.toml`, awaiting Backend PR), `work-runtime-ktx` (declared in `libs.versions.toml`, awaiting M4 PR), maps SDK (not needed—M2 uses Compose Canvas), LLM SDK.
 
-**Actual app code in `:app` (17 Dec snapshot) [DONE but template]:** `MainActivity` shows `Hello Android!` in a Scaffold. `ui/theme/` is the default Android Studio theme (purple/pink palette, dynamic colour on Android 12+, default typography). `res/` holds the default launcher icons and template colours. `:app` does **not** call anything in `:core`.
+**Actual app code in `:app` (20 Dec `main`) [M1 + M3 DONE, M2/M4/M5 PLANNED]:** `MainActivity` hosts `DailyPlannerApp` (`ui/navigation/AppNavHost.kt`) with a Material 3 bottom `NavigationBar` connecting `AuthScreen`, `TimetableScreen`, `HeatGuideScreen`, and `PreferencesScreen` via shared ViewModels. `data/OpenMeteoClient.kt` + `data/WeatherCache.kt` + `assets/sample_weather.json` implement the `LIVE -> CACHED -> SAMPLE` weather pipeline. `ui/components/SharedComponents.kt` provides `RiskBadge`, `InfoCard`, `MockDataBadge`, and `LastUpdatedLabel`. `ui/theme/` still uses the template palette (`dynamicColor = false` already set).
 
-**Actual logic in `:core` [PARTIAL]:** `HeatCalculator` (Rothfusz-style heat index regression with low- and high-humidity corrections; inputs °C and % RH; outputs `HeatResult` with `HeatRisk` LOW/MODERATE/HIGH/VERY_HIGH). Thresholds are data (`HeatThresholds`, `HeatBand`); default bands are heat index below 32 / 39 / 51 °C and `source = "PLACEHOLDER thresholds"` with a TODO to cite MetMalaysia/WHO. `HeatCalculatorTest` has 5 JUnit tests (cool day, hot humid day, humidity monotonic, two boundary tests).
+**Actual logic in `:core` (20 Dec `main`) [M1 + M3 DONE, M2/M4 PLANNED]:**
+- `SharedContracts.kt` (`NodeId`, `ClassEntry`, `HourlyWeather`, `WeatherSnapshot`)
+- `TimetableModels.kt` (`UserPreferences`, `WalkingTolerance`, `UsualTransport`, `HeatSensitivity`, `TimetableValidator`, `TimetableCsvParser`)
+- `HeatCalculator.kt` (Rothfusz heat index, `0–100%` RH clamping, `assessHourly`, `HeatThresholds.adjustedFor(HeatSensitivity)`)
+- `HydrationAdvisor.kt` (outdoor exposure window merging, 15-min lead generic reminders, `RefillPoint` matching, `HeatSensitivity` support)
+- `OpenMeteoParser.kt` (JVM-testable Open-Meteo hourly JSON parser)
 
-**Tests (17 Dec snapshot):** `app/src/test/.../ExampleUnitTest.kt` and `app/src/androidTest/.../ExampleInstrumentedTest.kt` were untouched templates (the latter asserted package name `com.DailyPlannerUM` before the 17 Dec rename to `com.dailyplannerum`).
+**Tests (20 Dec `main`):** 31 passing JVM unit tests in `:core` (`TimetableParserTest` = 9, `HeatCalculatorTest` = 11, `HydrationAdvisorTest` = 6, `OpenMeteoParserTest` = 5) and 1 passing unit test in `:app` (`ExampleUnitTest`).
 
 ### 6.2 Target Architecture & Data Model
 
@@ -235,13 +239,13 @@ Items A1–A5 and A7 were resolved on `main` (team-reported, 17–19 Dec) by rev
 | **A3** | `core/src/src aiman` | Extensionless concatenated dump of older prototype files | **Resolved.** Removed from `main` |
 | **A4** | `core/.../HeatCalculator.kt` & test | Declared `com.umdailyplanner.core` instead of `com.dailyplannerum.core` | **Resolved.** Aligned to `com.dailyplannerum.core` |
 | **A5** | `gradle/build.gradle.kts`, `settings.gradle.kts`, `gradle.properties` | Stray nested Gradle files from older AGP 8.7.3 prototype | **Resolved.** Removed from `main` |
-| **A6** | `gradle/sample_timetable.csv` | 2-row sample CSV misplaced in `gradle/` | **Open.** Move to `:app` or a documented test-data folder; label as mock data |
-| **A7** | Wrapper / AGP / JDK | Gradle 8.9 vs AGP 9.5.1 / JDK 25 concern | **Resolved.** Clean baseline reported building. Record exact JDK version in Section 8 |
-| **A8** | `app/src/main/AndroidManifest.xml` | `allowBackup="true"` with default backup rules | **Open.** Disable or restrict before release to align with the Privacy NFR |
+| **A6** | `gradle/sample_timetable.csv` | 2-row sample CSV misplaced in `gradle/` | **Resolved.** Removed from `gradle/` and placed at `app/src/main/assets/sample_timetable.csv` (labelled mock in UI) |
+| **A7** | Wrapper / AGP / JDK | Gradle 8.9 vs AGP 9.5.1 / JDK 25 concern | **Resolved.** Clean baseline building and passing all 32 unit tests + `:app:assembleDebug` |
+| **A8** | `app/src/main/AndroidManifest.xml` | `allowBackup="true"` with default backup rules | **Open.** Disable (`allowBackup="false"`) in Backend/Manifest PR to align with the Privacy NFR |
 | **A9** | `core/.gitignore` | Ignores `.env`/keystores only inside `core/` | **Open (partial).** Mirror secret patterns in root `.gitignore` if needed |
-| **A10** | Root `.gitignore` | Missing Firebase config entry | **Resolved for `google-services.json`.** `app/google-services.json` is ignored; share privately |
-| **A11** | Prototype data collection | Stored name, faculty, and year in SharedPreferences | **Open.** Only relevant if prototype profile UI is rebuilt; drop fields beyond timetable/preferences |
-| **A12** | Naming mismatch | Mixed `com.DailyPlannerUM`, `com.umdailyplanner`, `com.example.umsmartday` | **Resolved.** Standardised to lowercase `com.dailyplannerum` |
+| **A10** | Root `.gitignore` | Missing Firebase config entry | **Resolved.** `app/google-services.json` and `google-services.json` are in root `.gitignore` |
+| **A11** | Prototype data collection | Stored name, faculty, and year in SharedPreferences | **Resolved.** Rebuilt `PreferencesScreen.kt` & `UserPreferences` store only 3 allowed enums + PDPA notice (zero personal/health fields) |
+| **A12** | Naming mismatch | Mixed `com.DailyPlannerUM`, `com.umdailyplanner`, `com.example.umsmartday` | **Resolved.** Standardised across all `.kt` files in `:app` (`com.dailyplannerum`) and `:core` (`com.dailyplannerum.core`) |
 
 Teammates with local clones predating the revert must reset or re-clone from `main`.
 
@@ -325,10 +329,10 @@ Rules: record the real prompts, not tidy-ups; record what you changed or rejecte
 
 **Decided and done (team-reported, 17–19 Dec):** clean-clone build and JDK/Gradle check (A7), cleanup of A1–A3 and A5, single package `com.dailyplannerum` including `:core` (A4), Firebase Auth Option B, Firestore `users/{uid}` with owner-only rules, `google-services.json` ignored, Open-Meteo plus sample JSON fallback, mock M2 graph accepted, Cloud Functions and FCM out of scope for the freeze, Member #2 removes the dev bypass before the video.
 
-**Still open**
-1. **Pin the JDK version** in this file (Section 8) now that the build works.
-2. **Pull `TimetableScreen.kt` and `sample_timetable.csv` into `:app`** from `backup-teammate-prototype`, rebuilt with proper packages. Decide whether it still stores name/faculty/year (A11).
-3. **`allowBackup`:** disable or restrict, and write the in-app privacy text (what is stored: email, timetable, preferences; owner-only rules; no location trails, no health data).
+**Still open (20 Dec `main`)**
+1. **Pin the JDK version** in Section 8 if needed for teammate onboarding (daemon JVM toolchain uses JDK 25).
+2. **Backend Firebase PR (Member #2):** Add `AuthRepository` (with removable dev bypass marked `// TODO: REMOVE BEFORE DEMO`) and `UserRepository` (`users/{uid}`) and wire into `AuthScreen`, `TimetableScreen`, and `PreferencesScreen`.
+3. **`allowBackup="false"` (A8):** Set in `app/src/main/AndroidManifest.xml` (in-app PDPA privacy notice is already live in `PreferencesScreen.kt`).
 4. **Heat thresholds:** `HeatCalculator` defaults are marked `PLACEHOLDER`. Which source drives the hourly low-to-very-high levels (the reported basis is the MetMalaysia heat-wave table, which is daily maximum temperature), and what is cited in the report?
 5. **LLM for M4 without Cloud Functions:** a key inside the APK breaks the no-hard-coded-keys rule. Use the deterministic template for the freeze, or decide a safe proxy. Choose the provider and where the key lives.
 6. **Timetable import:** CSV is the working fallback. Can UM's official timetable be imported at all?

@@ -11,77 +11,80 @@ Assuming the package fix and prototype cleanup are done, anything marked *sugges
 ```text
 DailyPlannerUM/
 ├── gradle/
-│   └── libs.versions.toml                     # Architect & Backend (single PR for Firebase, nav, WorkManager)
+│   └── libs.versions.toml                     # Catalog: Firebase, nav-compose, WorkManager [DONE]
 ├── core/
 │   └── src/
 │       ├── main/java/com/dailyplannerum/core/
-│       │   ├── SharedContracts.kt             # Shared: ClassEntry, HourlyWeather, WeatherSnapshot, nodeId
-│       │   ├── DailyPlanGenerator.kt          # PM & Lead Dev (M4-FR2)
-│       │   ├── TimetableModels.kt             # Mobile Dev A (M1-FR2: validate, parseCsv)
-│       │   ├── CampusGraph.kt                 # Mobile Dev B (M2-FR1: // MOCK DATA)
-│       │   ├── RouteRecommender.kt            # Mobile Dev B (M2-FR2, M2-FR3: Dijkstra + reason)
-│       │   ├── HeatCalculator.kt              # AI & Data Dev (M3-FR1: assessHourly)
-│       │   ├── HydrationAdvisor.kt            # AI & Data Dev (M3-FR2: exposure windows + refill lookup)
-│       │   └── OpenMeteoParser.kt             # AI & Data Dev (M3-FR1: JVM-testable JSON parser)
+│       │   ├── SharedContracts.kt             # Shared: ClassEntry, HourlyWeather, WeatherSnapshot, NodeId [DONE]
+│       │   ├── DailyPlanGenerator.kt          # PM & Lead Dev (M4-FR2) [PLANNED]
+│       │   ├── TimetableModels.kt             # Mobile Dev A (M1-FR2/3: UserPreferences, validate, parseCsv) [DONE]
+│       │   ├── CampusGraph.kt                 # Mobile Dev B (M2-FR1: // MOCK DATA) [PLANNED]
+│       │   ├── RouteRecommender.kt            # Mobile Dev B (M2-FR2, M2-FR3: Dijkstra + reason) [PLANNED]
+│       │   ├── HeatCalculator.kt              # AI & Data Dev (M3-FR1: assessHourly + HeatSensitivity) [DONE]
+│       │   ├── HydrationAdvisor.kt            # AI & Data Dev (M3-FR2: exposure windows + refill lookup) [DONE]
+│       │   └── OpenMeteoParser.kt             # AI & Data Dev (M3-FR1: JVM-testable JSON parser) [DONE]
 │       └── test/java/com/dailyplannerum/core/
-│           ├── DailyPlanGeneratorTest.kt      # PM & Lead Dev
-│           ├── TimetableParserTest.kt         # Mobile Dev A
-│           ├── RouteRecommenderTest.kt        # Mobile Dev B
-│           ├── HeatCalculatorTest.kt          # AI & Data Dev (existing)
-│           └── HydrationAdvisorTest.kt        # AI & Data Dev
+│           ├── DailyPlanGeneratorTest.kt      # PM & Lead Dev [PLANNED]
+│           ├── TimetableParserTest.kt         # Mobile Dev A [DONE]
+│           ├── RouteRecommenderTest.kt        # Mobile Dev B [PLANNED]
+│           ├── HeatCalculatorTest.kt          # AI & Data Dev [DONE]
+│           ├── HydrationAdvisorTest.kt        # AI & Data Dev [DONE]
+│           └── OpenMeteoParserTest.kt         # AI & Data Dev [DONE]
 └── app/
     ├── google-services.json                   # Architect & Backend (gitignored, share privately)
     └── src/main/
         ├── AndroidManifest.xml                # Architect & Backend (allowBackup="false") + PM & Lead Dev (POST_NOTIFICATIONS)
         ├── assets/
-        │   ├── sample_timetable.csv           # Mobile Dev A (moved from gradle/, labelled mock)
-        │   ├── sample_weather.json            # AI & Data Dev (fallback matching Open-Meteo format)
-        │   └── campus_data_seed.json          # Tester & UI/UX Dev (seed for CampusDataRepository)
+        │   ├── sample_timetable.csv           # Mobile Dev A [DONE]
+        │   ├── sample_weather.json            # AI & Data Dev [DONE]
+        │   └── campus_data_seed.json          # Tester & UI/UX Dev (seed for CampusDataRepository) [PLANNED]
         └── java/com/dailyplannerum/
-            ├── MainActivity.kt                # PM & Lead Dev (NavHost wiring all screens)
+            ├── MainActivity.kt                # Root Activity hosting DailyPlannerApp [DONE]
             ├── data/
+            │   ├── OpenMeteoClient.kt         # AI & Data Dev (HttpURLConnection on Dispatchers.IO) [DONE]
+            │   ├── WeatherCache.kt            # Local JSON + fetchedAtEpochMs cache for Reliability NFR [DONE]
             │   ├── auth/
-            │   │   └── AuthRepository.kt      # Architect & Backend (M1-FR1, removable dev bypass)
+            │   │   └── AuthRepository.kt      # Architect & Backend (M1-FR1, removable dev bypass) [PLANNED]
             │   ├── firestore/
-            │   │   └── UserRepository.kt      # Architect & Backend (users/{uid} prefs + timetable subcollection)
-            │   ├── weather/
-            │   │   ├── OpenMeteoClient.kt     # AI & Data Dev (HttpURLConnection on Dispatchers.IO)
-            │   │   └── WeatherCache.kt        # Architect & Backend (local JSON + fetchedAt for Reliability NFR)
+            │   │   └── UserRepository.kt      # Architect & Backend (users/{uid} prefs + timetable subcollection) [PLANNED]
             │   └── campus/
-            │       └── CampusDataRepository.kt # Tester & UI/UX Dev (StateFlow in-memory store for M2 & M5)
+            │       └── CampusDataRepository.kt # Tester & UI/UX Dev (StateFlow in-memory store for M2 & M5) [PLANNED]
             ├── notifications/
-            │   └── LocalAlertScheduler.kt     # PM & Lead Dev (M4-FR1: WorkManager + 3 channels)
+            │   └── LocalAlertScheduler.kt     # PM & Lead Dev (M4-FR1: WorkManager + 3 channels) [PLANNED]
             └── ui/
+                ├── navigation/
+                │   └── AppNavHost.kt          # Root NavHost + bottom bar sharing M1 state into M3 (extend for M2/M4/M5) [DONE]
                 ├── theme/                     # Tester & UI/UX Dev (colors, typography, dynamicColor = false)
-                ├── components/                # Tester & UI/UX Dev (RiskBadge, InfoCard, MockDataBadge, LastUpdatedLabel)
+                ├── components/                # SharedComponents.kt: RiskBadge, InfoCard, MockDataBadge, LastUpdatedLabel [DONE]
                 ├── auth/
-                │   └── AuthScreen.kt          # Mobile Dev A (M1-FR1)
+                │   └── AuthScreen.kt          # Mobile Dev A (M1-FR1) [DONE - awaiting AuthRepository]
                 ├── timetable/
-                │   └── TimetableScreen.kt     # Mobile Dev A (M1-FR2)
+                │   └── TimetableScreen.kt     # Mobile Dev A (M1-FR2) [DONE - awaiting UserRepository]
                 ├── profile/
-                │   └── PreferencesScreen.kt   # Mobile Dev A (M1-FR3 + PDPA notice)
+                │   └── PreferencesScreen.kt   # Mobile Dev A (M1-FR3 + PDPA notice) [DONE - awaiting UserRepository]
                 ├── routing/
-                │   └── RouteMapScreen.kt      # Mobile Dev B (M2-FR1–3: Canvas schematic)
+                │   └── RouteMapScreen.kt      # Mobile Dev B (M2-FR1–3: Canvas schematic) [PLANNED]
                 ├── heat/
-                │   └── HeatGuideScreen.kt     # AI & Data Dev (M3-FR1–3: chart, links, disclaimer)
+                │   └── HeatGuideScreen.kt     # AI & Data Dev (M3-FR1–3: chart, links, disclaimer) [DONE]
                 ├── alerts/
-                │   ├── DailyPlanScreen.kt     # PM & Lead Dev (M4-FR2)
-                │   └── NotificationSettingsScreen.kt # PM & Lead Dev (M4-FR3)
+                │   ├── DailyPlanScreen.kt     # PM & Lead Dev (M4-FR2) [PLANNED]
+                │   └── NotificationSettingsScreen.kt # PM & Lead Dev (M4-FR3) [PLANNED]
                 └── admin/
-                    └── AdminScreen.kt         # Tester & UI/UX Dev (M5-FR1–3)
+                    └── AdminScreen.kt         # Tester & UI/UX Dev (M5-FR1–3) [PLANNED]
 ```
 
 ---
 
-## Shared Contracts (agree today, put in `:core`)
+## Shared Contracts (Live in `:core` — `SharedContracts.kt` & `HydrationAdvisor.kt`)
 
-These are where roles meet, so settle them first. Note that `minSdk` is 24, so `java.time` needs desugaring. Plain `Int` minutes avoid that.
+These contracts are already compiled on `main` (`minSdk = 24` compatible, no `java.time` desugaring required):
 
-- **`ClassEntry`** (Mobile Dev A owns): `id, subject, day, startMinute, endMinute, locationId, outdoor`.
-- **`HourlyWeather`** (AI & Data Dev owns): `hour, tempC, humidityPct, rainProbPct, rainMm`.
-- **`WeatherSnapshot`** (AI & Data Dev owns): `hours, source (LIVE | CACHED | SAMPLE), lastUpdated`.
-- **`RefillPoint` / graph nodes**: refer to campus landmarks by `nodeId`, not coordinates. That keeps "nearest refill point" free of any user location, which protects the Privacy NFR.
-- **Gradle first:** one person (Software Architect & Backend Dev) merges the dependency PR today, covering Firebase, `google-services`, navigation-compose and WorkManager. Nobody else edits `libs.versions.toml` in parallel.
+- **`NodeId`**: `typealias NodeId = String`
+- **`ClassEntry`** (`SharedContracts.kt`): `dayOfWeek: String, startTime: String, endTime: String, courseCode: String, title: String, locationNodeId: NodeId, isOutdoor: Boolean = false`
+- **`HourlyWeather`** (`SharedContracts.kt`): `hourIso: String, tempC: Double, humidityPercent: Double, precipitationMm: Double, precipitationProbability: Int = 0`
+- **`WeatherSnapshot`** (`SharedContracts.kt`): `hourly: List<HourlyWeather>, fetchedAtEpochMs: Long, source: String ("LIVE" | "CACHED" | "SAMPLE"), isSampleData: Boolean = false`
+- **`RefillPoint`** (`HydrationAdvisor.kt`): `id: String, name: String, nodeId: NodeId` (refers to campus landmarks by `nodeId`, never user GPS coordinates, protecting the Privacy NFR).
+- **Gradle catalog (`libs.versions.toml`)**: Already includes `firebase-bom`, `firebase-auth`, `firebase-firestore`, `google-services`, `androidx-navigation-compose` (applied in `:app`), and `androidx-work-runtime-ktx`. Coordinate before editing `libs.versions.toml`.
 
 ---
 
