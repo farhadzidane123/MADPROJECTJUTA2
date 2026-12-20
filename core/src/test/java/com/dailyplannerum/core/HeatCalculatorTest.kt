@@ -1,5 +1,6 @@
 package com.umdailyplanner.core
 
+import com.dailyplannerum.core.HeatSensitivity
 import com.dailyplannerum.core.HourlyWeather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,5 +67,25 @@ class HeatCalculatorTest {
 
     @Test fun assessHourly_emptyInputReturnsEmptyList() {
         assertTrue(HeatCalculator.assessHourly(emptyList()).isEmpty())
+    }
+
+    @Test fun highSensitivity_escalatesBorderlineLowToModerate() {
+        // 28.5C at 70% RH -> Heat Index ~31.1C (between 30.0C and 32.0C)
+        val normal = HeatCalculator.assess(28.5, 70.0, sensitivity = HeatSensitivity.NORMAL)
+        val high = HeatCalculator.assess(28.5, 70.0, sensitivity = HeatSensitivity.HIGH)
+        val low = HeatCalculator.assess(28.5, 70.0, sensitivity = HeatSensitivity.LOW)
+
+        assertEquals(HeatRisk.LOW, normal.risk)
+        assertEquals(HeatRisk.MODERATE, high.risk)
+        assertEquals(HeatRisk.LOW, low.risk)
+    }
+
+    @Test fun lowSensitivity_downgradesBorderlineModerateToLow() {
+        // 29.0C at 70% RH -> Heat Index ~32.6C (between 32.0C and 34.0C)
+        val normal = HeatCalculator.assess(29.0, 70.0, sensitivity = HeatSensitivity.NORMAL)
+        val low = HeatCalculator.assess(29.0, 70.0, sensitivity = HeatSensitivity.LOW)
+
+        assertEquals(HeatRisk.MODERATE, normal.risk)
+        assertEquals(HeatRisk.LOW, low.risk)
     }
 }

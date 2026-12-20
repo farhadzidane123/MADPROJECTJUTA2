@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dailyplannerum.core.ClassEntry
+import com.dailyplannerum.core.HeatSensitivity
 import com.dailyplannerum.core.HydrationAdvisor
 import com.dailyplannerum.core.RefillPoint
 import com.dailyplannerum.core.WeatherSnapshot
@@ -58,14 +59,24 @@ private const val MET_MALAYSIA_URL = "https://www.met.gov.my/iklim/status-cuaca-
 private const val WHO_HEAT_HEALTH_URL = "https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health"
 
 /**
- * Standalone Module 3 screen: Heat & Hydration Guide + Weather Feed (M3-FR1–3).
- * Ready to be wired into MainActivity's NavHost by the PM & Lead Dev.
+ * Default UM campus water refill stations matching sample timetable locations until M2 CampusGraph lands.
+ */
+val DEFAULT_UM_REFILL_POINTS: List<RefillPoint> = listOf(
+    RefillPoint("refill_arena", "UM Arena Pavilion Water Dispenser", "UM_ARENA"),
+    RefillPoint("refill_fsktm", "FSKTM Block A Lobby Water Cooler", "FSKTM"),
+    RefillPoint("refill_dk1_fsktm", "FSKTM Lecture Hall Water Station", "DK1_FSKTM"),
+    RefillPoint("refill_dtc", "Dewan Tunku Canselor Foyer Dispenser", "DEWAN_TUNKU_CANSELOR")
+)
+
+/**
+ * Module 3 screen: Heat & Hydration Guide + Weather Feed (M3-FR1–3).
  */
 @Composable
 fun HeatGuideScreen(
     modifier: Modifier = Modifier,
     classes: List<ClassEntry> = emptyList(),
-    refillPoints: List<RefillPoint> = emptyList()
+    refillPoints: List<RefillPoint> = DEFAULT_UM_REFILL_POINTS,
+    heatSensitivity: HeatSensitivity = HeatSensitivity.NORMAL
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -82,11 +93,18 @@ fun HeatGuideScreen(
     }
 
     val currentSnapshot = snapshot
-    val hourlyHeat = remember(currentSnapshot) {
-        currentSnapshot?.let { HeatCalculator.assessHourly(it.hourly) }.orEmpty()
+    val hourlyHeat = remember(currentSnapshot, heatSensitivity) {
+        currentSnapshot?.let {
+            HeatCalculator.assessHourly(it.hourly, sensitivity = heatSensitivity)
+        }.orEmpty()
     }
-    val hydrationPlan = remember(classes, hourlyHeat, refillPoints) {
-        HydrationAdvisor.advise(classes, hourlyHeat, refillPoints)
+    val hydrationPlan = remember(classes, hourlyHeat, refillPoints, heatSensitivity) {
+        HydrationAdvisor.advise(
+            classes = classes,
+            hourlyHeat = hourlyHeat,
+            refillPoints = refillPoints,
+            heatSensitivity = heatSensitivity
+        )
     }
 
     LazyColumn(
@@ -141,6 +159,20 @@ fun HeatGuideScreen(
                     )
                     if (currentSnapshot.isSampleData) {
                         MockDataBadge(label = "Offline Fallback: Sample UM Weather Data")
+                    } else if (currentSnapshot.source == OpenMeteoClient.SOURCE_CACHED) {
+                        MockDataBadge(label = "Offline Mode: Using Cached UM Forecast")
+                    }
+                    val sensitivityText = when (heatSensitivity) {
+                        HeatSensitivity.HIGH -> "Personalized: High Heat Sensitivity (-2°C thresholds)"
+                        HeatSensitivity.LOW -> "Personalized: Low Heat Sensitivity (+2°C thresholds)"
+                        HeatSensitivity.NORMAL -> null
+                    }
+                    if (sensitivityText != null) {
+                        Text(
+                            text = sensitivityText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }

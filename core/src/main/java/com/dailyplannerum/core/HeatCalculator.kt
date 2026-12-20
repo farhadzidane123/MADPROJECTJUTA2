@@ -1,5 +1,6 @@
 package com.umdailyplanner.core
 
+import com.dailyplannerum.core.HeatSensitivity
 import com.dailyplannerum.core.HourlyWeather
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -26,7 +27,29 @@ data class HeatBand(val upperExclusiveC: Double, val risk: HeatRisk)
 // Thresholds are data, not hard-coded logic. When the team finds the official
 // numbers, only DEFAULT changes. The maths and its tests stay untouched.
 data class HeatThresholds(val bands: List<HeatBand>, val source: String) {
+
+    /**
+     * Shifts band thresholds based on the user's [HeatSensitivity] preference (M1-FR3 / M3-FR2).
+     * - [HeatSensitivity.NORMAL]: 0.0°C shift (unchanged)
+     * - [HeatSensitivity.HIGH] ("I get hot easily"): -2.0°C shift so warnings trigger earlier
+     * - [HeatSensitivity.LOW]: +2.0°C shift
+     */
+    fun adjustedFor(sensitivity: HeatSensitivity): HeatThresholds {
+        val deltaC = when (sensitivity) {
+            HeatSensitivity.NORMAL -> return this
+            HeatSensitivity.HIGH -> -SENSITIVITY_SHIFT_C
+            HeatSensitivity.LOW -> SENSITIVITY_SHIFT_C
+        }
+        return copy(
+            bands = bands.map { band ->
+                band.copy(upperExclusiveC = band.upperExclusiveC + deltaC)
+            }
+        )
+    }
+
     companion object {
+        const val SENSITIVITY_SHIFT_C = 2.0
+
         val DEFAULT = HeatThresholds(
             bands = listOf(
                 HeatBand(32.0, HeatRisk.LOW),
@@ -69,23 +92,29 @@ object HeatCalculator {
     fun assess(
         tempC: Double,
         rh: Double,
-        thresholds: HeatThresholds = HeatThresholds.DEFAULT
+        thresholds: HeatThresholds = HeatThresholds.DEFAULT,
+        sensitivity: HeatSensitivity = HeatSensitivity.NORMAL
     ): HeatResult {
         val clampedRh = rh.coerceIn(0.0, 100.0)
         val hi = heatIndexC(tempC, clampedRh)
-        val risk = thresholds.bands.firstOrNull { hi < it.upperExclusiveC }?.risk
+        val effectiveThresholds = thresholds.adjustedFor(sensitivity)
+        val risk = effectiveThresholds.bands.firstOrNull { hi < it.upperExclusiveC }?.risk
             ?: HeatRisk.VERY_HIGH
         return HeatResult(tempC, clampedRh, (hi * 10).roundToLong() / 10.0, risk)
     }
 
     fun assessHourly(
         hourly: List<HourlyWeather>,
-        thresholds: HeatThresholds = HeatThresholds.DEFAULT
-    ): List<HourlyHeatResult> = hourly.map { entry ->
-        HourlyHeatResult(
-            hourIso = entry.hourIso,
-            weather = entry,
-            heat = assess(entry.tempC, entry.humidityPercent, thresholds)
-        )
+        thresholds: HeatThresholds = HeatThresholds.DEFAULT,
+        sensitivity: HeatSensitivity = HeatSensitivity.NORMAL
+    ): List<HourlyHeatResult> {
+        val effectiveThresholds = thresholds.adjustedFor(sensitivity)
+        return hourly.map { entry ->
+            HourlyHeatResult(
+                hourIso = entry.hourIso,
+                weather = entry,
+                heat = assess(entry.tempC, entry.humidityPercent, effectiveThresholds)
+            )
+        }
     }
 }

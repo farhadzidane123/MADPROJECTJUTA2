@@ -1,6 +1,8 @@
 package com.dailyplannerum.core
 
+import com.umdailyplanner.core.HeatCalculator
 import com.umdailyplanner.core.HeatRisk
+import com.umdailyplanner.core.HeatThresholds
 import com.umdailyplanner.core.HourlyHeatResult
 
 /**
@@ -43,7 +45,7 @@ data class HydrationPlan(
 
 /**
  * Computes outdoor exposure windows and generic hydration reminders from the user's
- * timetable and hourly heat-risk forecast (M3-FR2).
+ * timetable, hourly heat-risk forecast, and personal [HeatSensitivity] preference (M3-FR2).
  */
 object HydrationAdvisor {
 
@@ -52,8 +54,20 @@ object HydrationAdvisor {
     fun advise(
         classes: List<ClassEntry>,
         hourlyHeat: List<HourlyHeatResult>,
-        refillPoints: List<RefillPoint> = emptyList()
+        refillPoints: List<RefillPoint> = emptyList(),
+        heatSensitivity: HeatSensitivity = HeatSensitivity.NORMAL,
+        thresholds: HeatThresholds = HeatThresholds.DEFAULT
     ): HydrationPlan {
+        val effectiveHourlyHeat = if (heatSensitivity == HeatSensitivity.NORMAL) {
+            hourlyHeat
+        } else {
+            HeatCalculator.assessHourly(
+                hourly = hourlyHeat.map { it.weather },
+                thresholds = thresholds,
+                sensitivity = heatSensitivity
+            )
+        }
+
         val outdoorParsed = classes
             .filter { it.isOutdoor }
             .mapNotNull { entry ->
@@ -92,7 +106,7 @@ object HydrationAdvisor {
             }
         }
 
-        val parsedForecast = hourlyHeat.mapNotNull { hr ->
+        val parsedForecast = effectiveHourlyHeat.mapNotNull { hr ->
             val hourMin = parseIsoHourToMinutes(hr.hourIso) ?: return@mapNotNull null
             hourMin to hr
         }
@@ -133,7 +147,7 @@ object HydrationAdvisor {
                         remindAtTime = formatMinutes(remindMin),
                         windowStartTime = startStr,
                         peakRisk = peakRisk,
-                        message = reminderMessageFor(peakRisk),
+                        message = reminderMessageFor(peakRisk, heatSensitivity),
                         suggestedRefillPoint = refill
                     )
                 )
@@ -155,11 +169,18 @@ object HydrationAdvisor {
             ?: refillPoints.first()
     }
 
-    private fun reminderMessageFor(risk: HeatRisk): String = when (risk) {
-        HeatRisk.LOW -> "Stay comfortable and keep water handy for your outdoor session."
-        HeatRisk.MODERATE -> "Moderate heat expected. Bring a refillable water bottle and take shade breaks."
-        HeatRisk.HIGH -> "High heat expected. Take regular water breaks and stay in shaded areas where possible."
-        HeatRisk.VERY_HIGH -> "Very high heat expected. Prioritize shade, rest, and frequent water breaks."
+    private fun reminderMessageFor(risk: HeatRisk, sensitivity: HeatSensitivity): String {
+        val base = when (risk) {
+            HeatRisk.LOW -> "Stay comfortable and keep water handy for your outdoor session."
+            HeatRisk.MODERATE -> "Moderate heat expected. Bring a refillable water bottle and take shade breaks."
+            HeatRisk.HIGH -> "High heat expected. Take regular water breaks and stay in shaded areas where possible."
+            HeatRisk.VERY_HIGH -> "Very high heat expected. Prioritize shade, rest, and frequent water breaks."
+        }
+        return if (sensitivity == HeatSensitivity.HIGH) {
+            "$base (Adjusted earlier for high heat sensitivity.)"
+        } else {
+            base
+        }
     }
 
     private fun parseTimeToMinutes(hhMm: String): Int? {
