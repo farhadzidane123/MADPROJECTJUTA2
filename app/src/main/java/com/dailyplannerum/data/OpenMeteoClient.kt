@@ -17,6 +17,7 @@ import java.net.URL
  */
 class OpenMeteoClient(
     private val context: Context,
+    private val weatherCache: WeatherCache = WeatherCache(context),
     private val cachedProvider: (() -> WeatherSnapshot?)? = null,
     private val onLiveFetched: ((WeatherSnapshot) -> Unit)? = null
 ) {
@@ -41,7 +42,7 @@ class OpenMeteoClient(
 
     /**
      * Attempts to fetch live weather from Open-Meteo.
-     * On network or parse failure, falls back to [cachedProvider] (when integrated)
+     * On network or parse failure, falls back to [cachedProvider] / [weatherCache]
      * and finally to `assets/sample_weather.json`.
      */
     suspend fun fetchUmWeather(): WeatherSnapshot = withContext(Dispatchers.IO) {
@@ -50,6 +51,7 @@ class OpenMeteoClient(
             val json = httpGet(ENDPOINT_URL)
             val hourly = OpenMeteoParser.parseHourly(json)
             if (hourly.isNotEmpty()) {
+                weatherCache.save(rawJson = json, fetchedAtEpochMs = now)
                 val snapshot = WeatherSnapshot(
                     hourly = hourly,
                     fetchedAtEpochMs = now,
@@ -63,10 +65,9 @@ class OpenMeteoClient(
             // Fall through to cached / sample fallback.
         }
 
-        cachedProvider?.invoke()?.let { cached ->
-            if (cached.hourly.isNotEmpty()) {
-                return@withContext cached.copy(source = SOURCE_CACHED, isSampleData = false)
-            }
+        val cached = cachedProvider?.invoke() ?: weatherCache.load()
+        if (cached != null && cached.hourly.isNotEmpty()) {
+            return@withContext cached.copy(source = SOURCE_CACHED, isSampleData = false)
         }
 
         loadSampleFallback(now)
