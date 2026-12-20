@@ -1,7 +1,5 @@
-package com.umdailyplanner.core
+package com.dailyplannerum.core
 
-import com.dailyplannerum.core.HeatSensitivity
-import com.dailyplannerum.core.HourlyWeather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

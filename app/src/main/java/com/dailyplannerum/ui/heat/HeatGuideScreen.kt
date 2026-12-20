@@ -39,7 +39,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dailyplannerum.core.ClassEntry
+import com.dailyplannerum.core.HeatCalculator
+import com.dailyplannerum.core.HeatRisk
 import com.dailyplannerum.core.HeatSensitivity
+import com.dailyplannerum.core.HourlyHeatResult
 import com.dailyplannerum.core.HydrationAdvisor
 import com.dailyplannerum.core.RefillPoint
 import com.dailyplannerum.core.WeatherSnapshot
@@ -48,9 +51,6 @@ import com.dailyplannerum.ui.components.InfoCard
 import com.dailyplannerum.ui.components.LastUpdatedLabel
 import com.dailyplannerum.ui.components.MockDataBadge
 import com.dailyplannerum.ui.components.RiskBadge
-import com.umdailyplanner.core.HeatCalculator
-import com.umdailyplanner.core.HeatRisk
-import com.umdailyplanner.core.HourlyHeatResult
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

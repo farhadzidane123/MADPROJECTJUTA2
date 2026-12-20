@@ -1,11 +1,11 @@
 # GEMINI.md — UM Daily Planner (WIA2007 Group Project)
 
-> **Context & Truth Sources:** Always read `PROJECT_CONTEXT.md` (canonical project state, FR IDs, verified stack, anomalies, conventions) and `Role Explanation (3).md` (file ownership & shared contracts) before planning or editing.
+> **Context & Truth Sources:** Always read [`AGENT_HANDOFF_PROGRESS.md`](AGENT_HANDOFF_PROGRESS.md) (live verified progress & integration hooks), [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) (canonical project state, FR IDs, verified stack, conventions), and [`ROLE_EXPLANATION.md`](ROLE_EXPLANATION.md) (file ownership & shared contracts) before planning or editing.
 
 ## 1. Agent Behavior & Verification Workflow (Antigravity)
 - **Inspect before assuming:** Always read target files and Gradle configs (`gradle/libs.versions.toml`, `app/build.gradle.kts`, `core/build.gradle.kts`) before proposing or executing changes.
-- **Planned vs. Implemented:** Never assume a `[PLANNED]` feature in `PROJECT_CONTEXT.md` exists (Firebase, weather client, maps, LLM, notifications, auth). If code and docs disagree, **trust the code**, flag the discrepancy, and suggest a doc update—do not silently alter either side.
-- **Role & Scope Awareness:** Before making multi-file edits, check `Role Explanation (3).md` to ensure changes stay scoped to the requested module (`M<module>-FR<n>`) and teammate's owned files. Do not edit `gradle/libs.versions.toml` or `AndroidManifest.xml` concurrently across modules without coordinating with the Architect/Backend Dev.
+- **Planned vs. Implemented:** Never assume a `[PLANNED]` feature in `PROJECT_CONTEXT.md` exists (Firebase, maps, LLM, notifications). If code and docs disagree, **trust the code**, flag the discrepancy, and suggest a doc update—do not silently alter either side.
+- **Role & Scope Awareness:** Before making multi-file edits, check `ROLE_EXPLANATION.md` to ensure changes stay scoped to the requested module (`M<module>-FR<n>`) and teammate's owned files. Do not edit `gradle/libs.versions.toml` or `AndroidManifest.xml` concurrently across modules without coordinating with the Architect/Backend Dev.
 - **Verify after edits:** Use the integrated terminal to run the narrowest relevant Gradle check and report the exact output (`gradlew.bat` on Windows):
   - `:core` changes: `./gradlew :core:testDebugUnitTest`
   - `:app` changes: `./gradlew :app:testDebugUnitTest && ./gradlew :app:assembleDebug`

@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.umdailyplanner.core.HeatRisk
+import com.dailyplannerum.core.HeatRisk
 
 /**
  * Displays a heat risk level with consistent color and text label.

@@ -1,7 +1,5 @@
-package com.umdailyplanner.core
+package com.dailyplannerum.core
 
-import com.dailyplannerum.core.HeatSensitivity
-import com.dailyplannerum.core.HourlyWeather
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.math.sqrt

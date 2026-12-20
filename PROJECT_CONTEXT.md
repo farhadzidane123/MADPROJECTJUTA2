@@ -68,21 +68,21 @@ Modules 1–5 are the core MVP (brief requires at least 5 modules x 3 functional
 | ID | Requirement (from the 15 Nov plan) | Status in repo |
 |---|---|---|
 | **Module 1 — Account & Profile** | | |
-| M1-FR1 | Register/log in with UM email, reset password | [PLANNED, in scope for freeze]. No Firebase or auth code seen in the reviewed snapshot. Option B decided, see Section 3 decisions |
-| M1-FR2 | Enter/import timetable once, edit later (fallback: manual entry) | [PROTOTYPE-UNBUILT]. `core/src/main/TimetableScreen.kt` has add/edit/delete and CSV import to SharedPreferences. Not compiled, not in `:app` |
-| M1-FR3 | Preferences: walking tolerance, usual transport, simple heat sensitivity. **No health details** | [PROTOTYPE-UNBUILT, partial]. Prototype only has dark mode and three notification toggles (classes, weather, hydration). No walking tolerance, transport or heat sensitivity |
+| M1-FR1 | Register/log in with UM email, reset password | **[PARTIAL — UI & validation DONE, awaiting Firebase `AuthRepository`]**. `AuthScreen.kt` + `TimetableValidator.isValidUmEmail` compiled and wired in `AppNavHost.kt` |
+| M1-FR2 | Enter/import timetable once, edit later (fallback: manual entry) | **[PARTIAL — UI & CSV parser DONE, awaiting Firestore `UserRepository`]**. `TimetableModels.kt`, `TimetableParserTest.kt` (9 tests), `TimetableScreen.kt`, and `assets/sample_timetable.csv` working in `:core` & `:app` |
+| M1-FR3 | Preferences: walking tolerance, usual transport, simple heat sensitivity. **No health details** | **[PARTIAL — UI & live M3 personalization DONE, awaiting Firestore `UserRepository`]**. `PreferencesScreen.kt` (3 enums + PDPA notice) wired live to `HeatGuideScreen` |
 | **Module 2 — Weather-Smart Campus Routing** | | |
 | M2-FR1 | Campus path map showing covered/shaded sections | [PLANNED]. No map library, no path data |
 | M2-FR2 | Route recommendation weighted by weather and preferences (graph shortest-path) | [PLANNED] |
 | M2-FR3 | Plain-English reason per route suggestion | [PLANNED] |
 | **Module 3 — Heat & Hydration Guide** | | |
-| M3-FR1 | Hourly heat risk (low to very high) from temperature and humidity, thresholds from official guidance with citation | [PARTIAL]. `HeatCalculator` + unit tests exist in `:core`. Thresholds are marked `PLACEHOLDER`. No weather feed, no hourly series, no UI |
-| M3-FR2 | Outdoor-exposed periods from timetable, hydration reminders, nearest refill point | [PLANNED]. Timetable prototype has an `outdoor` flag per class, but nothing consumes it |
-| M3-FR3 | Best-time-of-day chart, safety info with official links, **non-medical-advice disclaimer** | [PLANNED] |
+| M3-FR1 | Hourly heat risk (low to very high) from temperature and humidity, thresholds from official guidance with citation | **[DONE — threshold citation string pending]**. `HeatCalculator` (`assessHourly`, RH clamping, `HeatSensitivity` shift), `OpenMeteoParser`, `OpenMeteoClient` (`LIVE` -> `WeatherCache` -> `sample_weather.json`), and 16 unit tests passing. Replace `PLACEHOLDER thresholds` citation before report |
+| M3-FR2 | Outdoor-exposed periods from timetable, hydration reminders, nearest refill point | **[DONE — using fallback UM refill list until M2 `CampusGraph` lands]**. `HydrationAdvisor` + 6 unit tests + live timetable/sensitivity wiring in `AppNavHost.kt` |
+| M3-FR3 | Best-time-of-day chart, safety info with official links, **non-medical-advice disclaimer** | **[DONE]**. `HeatGuideScreen.kt` with Canvas best-time chart, accessible `RiskBadge` + `RiskGlyph`, MetMalaysia/WHO links, `LastUpdatedLabel`, `MockDataBadge`, and disclaimer |
 | **Module 4 — Alerts & AI Daily Plan (AI module)** | | |
-| M4-FR1 | Morning summary, rain-leave alerts, heat-window alerts | [PLANNED]. Prototype notification screen says delivery "will be connected by the team" |
+| M4-FR1 | Morning summary, rain-leave alerts, heat-window alerts | [PLANNED]. Local WorkManager notifications planned |
 | M4-FR2 | LLM plain-English daily plan from timetable, weather, heat risk | [PLANNED] |
-| M4-FR3 | User can adjust, schedule or mute each notification type | [PROTOTYPE-UNBUILT, partial]. Toggles exist in the prototype; no scheduling |
+| M4-FR3 | User can adjust, schedule or mute each notification type | [PLANNED] |
 | **Module 5 — Campus Data Administration** | | |
 | M5-FR1 | Admin CRUD for paths (distance, covered share, shade level) | [PLANNED] |
 | M5-FR2 | Admin manages refill points and safety content | [PLANNED] |

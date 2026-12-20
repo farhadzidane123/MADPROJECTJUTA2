@@ -1,10 +1,5 @@
 package com.dailyplannerum.core
 
-import com.umdailyplanner.core.HeatCalculator
-import com.umdailyplanner.core.HeatRisk
-import com.umdailyplanner.core.HeatThresholds
-import com.umdailyplanner.core.HourlyHeatResult
-
 /**
  * A campus water refill station associated with a [NodeId].
  */
