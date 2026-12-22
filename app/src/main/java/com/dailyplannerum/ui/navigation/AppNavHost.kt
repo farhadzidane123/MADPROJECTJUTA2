@@ -1,23 +1,41 @@
 package com.dailyplannerum.ui.navigation
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -29,6 +47,10 @@ import com.dailyplannerum.ui.auth.AuthViewModel
 import com.dailyplannerum.ui.heat.HeatGuideScreen
 import com.dailyplannerum.ui.profile.PreferencesScreen
 import com.dailyplannerum.ui.profile.PreferencesViewModel
+import com.dailyplannerum.ui.theme.CardBorder
+import com.dailyplannerum.ui.theme.CyanFocus
+import com.dailyplannerum.ui.theme.NavyBg
+import com.dailyplannerum.ui.theme.TextSecondary
 import com.dailyplannerum.ui.timetable.TimetableScreen
 import com.dailyplannerum.ui.timetable.TimetableViewModel
 
@@ -66,24 +88,72 @@ fun DailyPlannerApp(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = NavyBg,
         bottomBar = {
-            NavigationBar {
-                bottomDestinations.forEach { destination ->
-                    val selected = currentRoute == destination.route
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NavyBg)
+            ) {
+                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f), thickness = 1.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    bottomDestinations.forEach { destination ->
+                        val selected = currentRoute == destination.route
+                        val itemColor = if (selected) CyanFocus else TextSecondary
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Top cyan indicator bar
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                                    .background(if (selected) CyanFocus else Color.Transparent)
+                            )
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CompositionLocalProvider(LocalContentColor provides itemColor) {
+                                    NavTabIcon(destination = destination)
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                                Text(
+                                    text = destination.label,
+                                    color = itemColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
                             }
-                        },
-                        icon = { NavTabIcon(destination = destination) },
-                        label = { Text(destination.label) }
-                    )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                    }
                 }
             }
         }
@@ -134,7 +204,7 @@ fun DailyPlannerApp(
 private fun NavTabIcon(destination: AppDestination) {
     val color = LocalContentColor.current
     Canvas(modifier = Modifier.size(20.dp)) {
-        val stroke = Stroke(width = 2.dp.toPx())
+        val stroke = Stroke(width = 1.6.dp.toPx())
         when (destination) {
             AppDestination.AUTH -> {
                 drawCircle(
@@ -205,7 +275,7 @@ private fun NavTabIcon(destination: AppDestination) {
                     )
                     drawCircle(
                         color = color,
-                        radius = 2.5.dp.toPx(),
+                        radius = 2.2.dp.toPx(),
                         center = Offset(size.width * knobXs[index], y)
                     )
                 }

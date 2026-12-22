@@ -1,41 +1,95 @@
 package com.dailyplannerum.ui.timetable
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Task
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import com.dailyplannerum.core.ClassEntry
 import com.dailyplannerum.core.TimetableCsvParser
 import com.dailyplannerum.core.TimetableParseError
 import com.dailyplannerum.core.TimetableValidator
-import com.dailyplannerum.ui.components.InfoCard
 import com.dailyplannerum.ui.components.MockDataBadge
+import com.dailyplannerum.ui.theme.BannerBorder
+import com.dailyplannerum.ui.theme.BannerFill
+import com.dailyplannerum.ui.theme.BlueGradientStart
+import com.dailyplannerum.ui.theme.CardBorder
+import com.dailyplannerum.ui.theme.CardSurface
+import com.dailyplannerum.ui.theme.CyanFocus
+import com.dailyplannerum.ui.theme.CyanGradientEnd
+import com.dailyplannerum.ui.theme.HeatAmber
+import com.dailyplannerum.ui.theme.HeatRed
+import com.dailyplannerum.ui.theme.NavyBg
+import com.dailyplannerum.ui.theme.SegmentedBg
+import com.dailyplannerum.ui.theme.TextPrimary
+import com.dailyplannerum.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+
+private val DAYS_OF_WEEK = listOf(
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+)
 
 data class TimetableUiState(
     val entries: List<ClassEntry> = emptyList(),
@@ -149,184 +203,509 @@ fun TimetableScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    var dayDropdownExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(NavyBg)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Header
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarMonth,
+                        contentDescription = null,
+                        tint = CyanFocus,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = "My Timetable",
+                        color = TextPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (state.isUsingMockData) {
+                    MockDataBadge(label = "Mock Timetable")
+                }
+            }
             Text(
-                text = "My Timetable",
-                style = MaterialTheme.typography.headlineSmall
+                text = "Manage your campus schedule and outdoor activities",
+                color = TextSecondary,
+                fontSize = 13.sp
             )
-            if (state.isUsingMockData) {
-                MockDataBadge(label = "Mock Timetable")
+        }
+
+        // Status Message Banner
+        state.statusMessage?.let { msg ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BannerFill)
+                    .border(1.dp, BannerBorder, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = CyanFocus,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = msg,
+                    color = TextPrimary,
+                    fontSize = 12.sp
+                )
             }
         }
 
-        state.statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        // Add Class Manually Card (with subtle cyan edge highlight)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(CardSurface)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.horizontalGradient(
+                        listOf(CyanFocus.copy(alpha = 0.5f), CardBorder, CyanFocus.copy(alpha = 0.5f))
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = null,
+                    tint = CyanFocus,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Add Class Manually",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
-        InfoCard(title = "Add Class Manually") {
-            OutlinedTextField(
-                value = state.dayOfWeek,
-                onValueChange = viewModel::onDayChange,
-                label = { Text("Day (Monday–Sunday)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Day Dropdown Selector
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = state.dayOfWeek,
+                    onValueChange = viewModel::onDayChange,
+                    readOnly = true,
+                    label = { Text("Day (Monday–Sunday)") },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = TextSecondary)
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Select day",
+                            tint = TextSecondary,
+                            modifier = Modifier.clickable { dayDropdownExpanded = true }
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = timetableFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { dayDropdownExpanded = true }
+                )
+                DropdownMenu(
+                    expanded = dayDropdownExpanded,
+                    onDismissRequest = { dayDropdownExpanded = false },
+                    modifier = Modifier.background(CardSurface)
+                ) {
+                    DAYS_OF_WEEK.forEach { day ->
+                        DropdownMenuItem(
+                            text = { Text(day, color = TextPrimary) },
+                            onClick = {
+                                viewModel.onDayChange(day)
+                                dayDropdownExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Start & End Time Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
                     value = state.startTime,
                     onValueChange = viewModel::onStartTimeChange,
                     label = { Text("Start (HH:mm)") },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = TextSecondary)
+                    },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = timetableFieldColors(),
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = state.endTime,
                     onValueChange = viewModel::onEndTimeChange,
                     label = { Text("End (HH:mm)") },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = TextSecondary)
+                    },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = timetableFieldColors(),
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            // Course Code
             OutlinedTextField(
                 value = state.courseCode,
                 onValueChange = viewModel::onCourseCodeChange,
                 label = { Text("Course Code (e.g. WIA2007)") },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Code, contentDescription = null, tint = TextSecondary)
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = timetableFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // Class Title
             OutlinedTextField(
                 value = state.title,
                 onValueChange = viewModel::onTitleChange,
                 label = { Text("Class Title") },
+                leadingIcon = {
+                    Icon(Icons.Outlined.EditNote, contentDescription = null, tint = TextSecondary)
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = timetableFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // Campus Location ID
             OutlinedTextField(
                 value = state.locationNodeId,
                 onValueChange = viewModel::onLocationChange,
                 label = { Text("Campus Location ID (e.g. FSKTM)") },
+                leadingIcon = {
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = TextSecondary)
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = timetableFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+
+            // Outdoor Toggle Row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.onOutdoorChange(!state.isOutdoor) }
+            ) {
                 Checkbox(
                     checked = state.isOutdoor,
-                    onCheckedChange = viewModel::onOutdoorChange
+                    onCheckedChange = viewModel::onOutdoorChange,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = CyanFocus,
+                        uncheckedColor = TextSecondary,
+                        checkmarkColor = Color.White
+                    )
                 )
+                Icon(
+                    imageVector = Icons.Outlined.WbSunny,
+                    contentDescription = null,
+                    tint = HeatAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Outdoor class / activity",
-                    style = MaterialTheme.typography.bodyMedium
+                    color = TextPrimary,
+                    fontSize = 14.sp
                 )
             }
 
             state.formErrors.forEach { err ->
                 Text(
                     text = "• $err",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
+                    color = HeatRed,
+                    fontSize = 12.sp
                 )
             }
 
-            Button(
-                onClick = viewModel::addManualEntry,
+            // Primary Gradient + Add Class Button
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
+                    .clickable { viewModel.addManualEntry() },
+                contentAlignment = Alignment.Center
             ) {
-                Text("Add Class")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Add Class",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
-        InfoCard(title = "Import CSV") {
+        // Import CSV Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(CardSurface)
+                .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.UploadFile,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Import CSV",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
             OutlinedTextField(
                 value = state.csvInput,
                 onValueChange = viewModel::onCsvInputChange,
-                label = { Text("Paste CSV rows (with header)") },
+                placeholder = {
+                    Column {
+                        Text("Paste CSV rows (with header)", color = TextSecondary, fontSize = 13.sp)
+                        Text(
+                            "Drag & drop or paste your schedule data",
+                            color = TextSecondary.copy(alpha = 0.7f),
+                            fontSize = 11.sp
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = TextSecondary)
+                },
                 minLines = 3,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedContainerColor = SegmentedBg,
+                    unfocusedContainerColor = SegmentedBg
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 84.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = CardBorder,
+                            cornerRadius = CornerRadius(12.dp.toPx()),
+                            style = Stroke(
+                                width = 1.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                            )
+                        )
+                    }
             )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = { viewModel.importCsvText(state.csvInput, isMock = false) },
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
+                        .clickable { viewModel.importCsvText(state.csvInput, isMock = false) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Parse CSV")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Task,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Parse CSV",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                OutlinedButton(
-                    onClick = { viewModel.loadSampleCsvFromAssets(context) },
+
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SegmentedBg)
+                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                        .clickable { viewModel.loadSampleCsvFromAssets(context) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Load Mock CSV")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Load Mock CSV",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
             state.parseErrors.forEach { err ->
                 Text(
                     text = "Line ${err.lineNumber}: ${err.message}",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
+                    color = HeatRed,
+                    fontSize = 12.sp
                 )
             }
         }
 
-        InfoCard(title = "Scheduled Classes (${state.entries.size})") {
+        // Scheduled Classes Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(CardSurface)
+                .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Scheduled Classes (${state.entries.size})",
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
             if (state.entries.isEmpty()) {
                 Text(
                     text = "No classes added yet. Add a class above or load the mock sample CSV.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TextSecondary,
+                    fontSize = 13.sp
                 )
             } else {
-                state.entries.forEach { entry ->
+                state.entries.forEachIndexed { index, entry ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = "${entry.courseCode} — ${entry.title}",
-                                style = MaterialTheme.typography.titleSmall
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "${entry.dayOfWeek} ${entry.startTime}–${entry.endTime} • ${entry.locationNodeId}" +
-                                    if (entry.isOutdoor) " • Outdoor" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        if (entry.isOutdoor) " • Outdoor" else "",
+                                color = if (entry.isOutdoor) HeatAmber else TextSecondary,
+                                fontSize = 12.sp
                             )
                         }
-                        TextButton(onClick = { viewModel.removeEntry(entry) }) {
-                            Text("Remove")
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Remove ${entry.courseCode}",
+                            tint = TextSecondary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable { viewModel.removeEntry(entry) }
+                        )
+                    }
+                    if (index < state.entries.lastIndex) {
+                        HorizontalDivider(color = CardBorder.copy(alpha = 0.5f), thickness = 1.dp)
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun timetableFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = CyanFocus,
+    unfocusedBorderColor = CardBorder,
+    focusedLabelColor = CyanFocus,
+    unfocusedLabelColor = TextSecondary,
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    focusedContainerColor = SegmentedBg,
+    unfocusedContainerColor = SegmentedBg
+)
