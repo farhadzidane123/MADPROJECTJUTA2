@@ -1,0 +1,17 @@
+{
+  "note": "MOCK DATA - not surveyed. Distances, cover, shade, refill points and feedback are invented for the demo.",
+  "paths": [
+    { "id": "p1", "from": "FSKTM", "to": "UM_ARENA", "distanceM": 600, "coveredShare": 0.3, "shadeLevel": 0.5 },
+    { "id": "p2", "from": "UM_ARENA", "to": "DEWAN_TUNKU_CANSELOR", "distanceM": 450, "coveredShare": 0.2, "shadeLevel": 0.4 },
+    { "id": "p3", "from": "FSKTM", "to": "DEWAN_TUNKU_CANSELOR", "distanceM": 850, "coveredShare": 0.7, "shadeLevel": 0.8 }
+  ],
+  "refillPoints": [
+    { "id": "r1", "name": "FSKTM refill point (mock)", "nodeId": "FSKTM" },
+    { "id": "r2", "name": "UM Arena refill point (mock)", "nodeId": "UM_ARENA" }
+  ],
+  "safetyContent": [
+    { "id": "s1", "title": "Hot weather", "body": "Carry water and use shaded routes. General information, not medical advice." },
+    { "id": "s2", "title": "Heavy rain", "body": "Use covered walkways and allow extra travel time." }
+  ],
+  "feedback": { "helpful": 12, "notHelpful": 3 }
+}
