@@ -1,4 +1,18 @@
+
 package com.dailyplannerum.ui.auth
+
+import androidx.lifecycle.viewModelScope
+import com.dailyplannerum.data.auth.AuthRepository
+import com.dailyplannerum.data.auth.AuthResult
+import com.dailyplannerum.data.firestore.FirestoreRepository
+import com.dailyplannerum.core.TimetableValidator
+import com.dailyplannerum.core.UserPreferences
+import com.dailyplannerum.ui.components.InfoCard
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,12 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import com.dailyplannerum.core.TimetableValidator
-import com.dailyplannerum.ui.components.InfoCard
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 enum class AuthMode(val label: String) {
     LOGIN("Sign In"),
@@ -50,10 +58,12 @@ data class AuthUiState(
 )
 
 /**
- * ViewModel for M1-FR1 authentication screen.
- * Currently validates locally; wire to AuthRepository once Firebase backend PR lands.
+ * ViewModel for authentication and Firestore profile creation.
  */
-class AuthViewModel : ViewModel() {
+class AuthViewModel(
+    private val authRepository: AuthRepository = AuthRepository(),
+    private val firestoreRepository: FirestoreRepository = FirestoreRepository()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -69,15 +79,25 @@ class AuthViewModel : ViewModel() {
     }
 
     fun onEmailChange(value: String) {
-        _uiState.update { it.copy(email = value, errorMessage = null, infoMessage = null) }
+        _uiState.update {
+            it.copy(email = value, errorMessage = null, infoMessage = null)
+        }
     }
 
     fun onPasswordChange(value: String) {
-        _uiState.update { it.copy(password = value, errorMessage = null, infoMessage = null) }
+        _uiState.update {
+            it.copy(password = value, errorMessage = null, infoMessage = null)
+        }
     }
 
     fun onConfirmPasswordChange(value: String) {
-        _uiState.update { it.copy(confirmPassword = value, errorMessage = null, infoMessage = null) }
+        _uiState.update {
+            it.copy(
+                confirmPassword = value,
+                errorMessage = null,
+                infoMessage = null
+            )
+        }
     }
 
     fun submit(onAuthenticated: (String) -> Unit = {}) {
@@ -86,43 +106,97 @@ class AuthViewModel : ViewModel() {
 
         if (!TimetableValidator.isValidUmEmail(trimmedEmail)) {
             _uiState.update {
-                it.copy(errorMessage = "Please use a valid UM email (@siswa.um.edu.my or @um.edu.my).")
+                it.copy(
+                    errorMessage = "Please use a valid UM email (@siswa.um.edu.my or @um.edu.my)."
+                )
             }
             return
         }
 
-        if (state.mode != AuthMode.RESET_PASSWORD && state.password.length < 6) {
+        if (state.mode != AuthMode.RESET_PASSWORD &&
+            state.password.length < 6
+        ) {
             _uiState.update {
                 it.copy(errorMessage = "Password must be at least 6 characters.")
             }
             return
         }
 
-        if (state.mode == AuthMode.SIGN_UP && state.password != state.confirmPassword) {
+        if (state.mode == AuthMode.SIGN_UP &&
+            state.password != state.confirmPassword
+        ) {
             _uiState.update {
                 it.copy(errorMessage = "Passwords do not match.")
             }
             return
         }
 
-        // TODO: Wire to AuthRepository (Firebase Email/Password) once backend PR is merged.
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+        }
 
-        if (state.mode == AuthMode.RESET_PASSWORD) {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    infoMessage = "Password reset request validated for $trimmedEmail (awaiting AuthRepository)."
-                )
+        viewModelScope.launch {
+            val result = when (state.mode) {
+                AuthMode.SIGN_UP ->
+                    authRepository.signUp(trimmedEmail, state.password)
+
+                AuthMode.LOGIN ->
+                    authRepository.signIn(trimmedEmail, state.password)
+
+                AuthMode.RESET_PASSWORD ->
+                    authRepository.resetPassword(trimmedEmail)
             }
-        } else {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    infoMessage = "${state.mode.label} validated for $trimmedEmail (awaiting AuthRepository)."
-                )
+
+            when (result) {
+                is AuthResult.Success -> {
+                    var profileSaved = true
+
+                    if (state.mode == AuthMode.SIGN_UP) {
+                        try {
+                            firestoreRepository.saveUserPreferences(
+                                userId = result.uid,
+                                email = trimmedEmail,
+                                preferences = UserPreferences()
+                            )
+                        } catch (e: Exception) {
+                            profileSaved = false
+                        }
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            infoMessage = when {
+                                state.mode == AuthMode.RESET_PASSWORD ->
+                                    "Password reset email sent."
+
+                                state.mode == AuthMode.SIGN_UP && !profileSaved ->
+                                    "Account created, but preferences could not be saved. Please try again."
+
+                                else ->
+                                    "Authentication successful."
+                            }
+                        )
+                    }
+
+                    if (state.mode != AuthMode.RESET_PASSWORD) {
+                        onAuthenticated(result.uid)
+                    }
+                }
+
+                is AuthResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.message
+                        )
+                    }
+                }
             }
-            onAuthenticated(trimmedEmail)
         }
     }
 }
@@ -149,6 +223,7 @@ fun AuthScreen(
             text = "UM Daily Planner",
             style = MaterialTheme.typography.headlineSmall
         )
+
         Text(
             text = "Sign in with your Universiti Malaya email to sync your timetable and preferences.",
             style = MaterialTheme.typography.bodyMedium,
@@ -169,6 +244,7 @@ fun AuthScreen(
         }
 
         InfoCard(title = state.mode.label) {
+
             OutlinedTextField(
                 value = state.email,
                 onValueChange = viewModel::onEmailChange,

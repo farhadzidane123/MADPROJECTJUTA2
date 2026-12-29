@@ -1,3 +1,4 @@
+
 package com.dailyplannerum.ui.navigation
 
 import androidx.compose.foundation.Canvas
@@ -24,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+
 import com.dailyplannerum.ui.auth.AuthScreen
 import com.dailyplannerum.ui.auth.AuthViewModel
 import com.dailyplannerum.ui.heat.HeatGuideScreen
@@ -44,14 +46,15 @@ enum class AppDestination(
 }
 
 /**
- * Root navigation container sharing M1 state ([TimetableViewModel], [PreferencesViewModel])
- * directly into Module 3's [HeatGuideScreen].
+ * Root navigation container sharing M1 state
+ * directly into Module 3's HeatGuideScreen.
  */
 @Composable
 fun DailyPlannerApp(
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
+
     val authViewModel: AuthViewModel = viewModel()
     val timetableViewModel: TimetableViewModel = viewModel()
     val preferencesViewModel: PreferencesViewModel = viewModel()
@@ -62,7 +65,9 @@ fun DailyPlannerApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val bottomDestinations = AppDestination.entries.filter { it.showInBottomBar }
+    val bottomDestinations = AppDestination.entries.filter {
+        it.showInBottomBar
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -70,35 +75,52 @@ fun DailyPlannerApp(
             NavigationBar {
                 bottomDestinations.forEach { destination ->
                     val selected = currentRoute == destination.route
+
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
                             navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
+                                popUpTo(
+                                    navController.graph.findStartDestination().id
+                                ) {
                                     saveState = true
                                 }
                                 launchSingleTop = true
                                 restoreState = true
                             }
                         },
-                        icon = { NavTabIcon(destination = destination) },
-                        label = { Text(destination.label) }
+                        icon = {
+                            NavTabIcon(destination = destination)
+                        },
+                        label = {
+                            Text(destination.label)
+                        }
                     )
                 }
             }
         }
     ) { innerPadding ->
+
         NavHost(
             navController = navController,
             startDestination = AppDestination.AUTH.route,
             modifier = Modifier.padding(innerPadding)
         ) {
+
             composable(AppDestination.AUTH.route) {
                 AuthScreen(
                     viewModel = authViewModel,
-                    onAuthenticated = {
-                        navController.navigate(AppDestination.TIMETABLE.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
+                    onAuthenticated = { uid ->
+
+                        // Pass authenticated user ID to timetable ViewModel
+                        timetableViewModel.setUserId(uid)
+
+                        navController.navigate(
+                            AppDestination.TIMETABLE.route
+                        ) {
+                            popUpTo(
+                                navController.graph.findStartDestination().id
+                            ) {
                                 saveState = true
                             }
                             launchSingleTop = true
@@ -133,9 +155,12 @@ fun DailyPlannerApp(
 @Composable
 private fun NavTabIcon(destination: AppDestination) {
     val color = LocalContentColor.current
+
     Canvas(modifier = Modifier.size(20.dp)) {
         val stroke = Stroke(width = 2.dp.toPx())
+
         when (destination) {
+
             AppDestination.AUTH -> {
                 drawCircle(
                     color = color,
@@ -143,6 +168,7 @@ private fun NavTabIcon(destination: AppDestination) {
                     center = Offset(size.width * 0.5f, size.height * 0.32f),
                     style = stroke
                 )
+
                 drawArc(
                     color = color,
                     startAngle = 200f,
@@ -153,6 +179,7 @@ private fun NavTabIcon(destination: AppDestination) {
                     style = stroke
                 )
             }
+
             AppDestination.TIMETABLE -> {
                 drawRoundRect(
                     color = color,
@@ -161,6 +188,7 @@ private fun NavTabIcon(destination: AppDestination) {
                     cornerRadius = CornerRadius(3.dp.toPx()),
                     style = stroke
                 )
+
                 drawLine(
                     color = color,
                     start = Offset(size.width * 0.1f, size.height * 0.4f),
@@ -168,16 +196,19 @@ private fun NavTabIcon(destination: AppDestination) {
                     strokeWidth = stroke.width
                 )
             }
+
             AppDestination.HEAT_GUIDE -> {
                 drawCircle(
                     color = color,
                     radius = size.minDimension * 0.26f,
                     style = stroke
                 )
+
                 val rayStart = size.minDimension * 0.36f
                 val rayEnd = size.minDimension * 0.48f
                 val cx = size.width / 2f
                 val cy = size.height / 2f
+
                 listOf(
                     Offset(0f, -1f),
                     Offset(0f, 1f),
@@ -186,23 +217,33 @@ private fun NavTabIcon(destination: AppDestination) {
                 ).forEach { dir ->
                     drawLine(
                         color = color,
-                        start = Offset(cx + dir.x * rayStart, cy + dir.y * rayStart),
-                        end = Offset(cx + dir.x * rayEnd, cy + dir.y * rayEnd),
+                        start = Offset(
+                            cx + dir.x * rayStart,
+                            cy + dir.y * rayStart
+                        ),
+                        end = Offset(
+                            cx + dir.x * rayEnd,
+                            cy + dir.y * rayEnd
+                        ),
                         strokeWidth = stroke.width
                     )
                 }
             }
+
             AppDestination.PREFERENCES -> {
                 val ys = listOf(0.25f, 0.5f, 0.75f)
                 val knobXs = listOf(0.35f, 0.68f, 0.45f)
+
                 ys.forEachIndexed { index, yRatio ->
                     val y = size.height * yRatio
+
                     drawLine(
                         color = color,
                         start = Offset(size.width * 0.12f, y),
                         end = Offset(size.width * 0.88f, y),
                         strokeWidth = stroke.width
                     )
+
                     drawCircle(
                         color = color,
                         radius = 2.5.dp.toPx(),
