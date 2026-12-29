@@ -1,9 +1,8 @@
-
 package com.dailyplannerum.data.firestore
 
-import com.google.firebase.firestore.FirebaseFirestore
 import com.dailyplannerum.core.ClassEntry
 import com.dailyplannerum.core.UserPreferences
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 data class TimetableRecord(
@@ -12,8 +11,12 @@ data class TimetableRecord(
 )
 
 class FirestoreRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val firestoreProvider: () -> FirebaseFirestore = { FirebaseFirestore.getInstance() }
 ) {
+    constructor(firestore: FirebaseFirestore) : this({ firestore })
+
+    private val firestore: FirebaseFirestore
+        get() = firestoreProvider()
 
     // Save user profile and preferences
     suspend fun saveUserPreferences(
@@ -62,7 +65,6 @@ class FirestoreRepository(
     suspend fun getTimetableRecords(
         userId: String
     ): List<TimetableRecord> {
-
         val snapshot = firestore.collection("users")
             .document(userId)
             .collection("timetable")
@@ -70,7 +72,6 @@ class FirestoreRepository(
             .await()
 
         return snapshot.documents.mapNotNull { document ->
-
             val entry = ClassEntry(
                 dayOfWeek = document.getString("dayOfWeek") ?: return@mapNotNull null,
                 startTime = document.getString("startTime") ?: return@mapNotNull null,

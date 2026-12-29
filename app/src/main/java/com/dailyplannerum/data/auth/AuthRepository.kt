@@ -9,12 +9,13 @@ sealed class AuthResult {
 }
 
 class AuthRepository(
-    private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val authProvider: () -> FirebaseAuth = { FirebaseAuth.getInstance() }
 ) {
+    constructor(firebaseAuth: FirebaseAuth) : this({ firebaseAuth })
 
     suspend fun signUp(email: String, password: String): AuthResult {
         return try {
-            val result = firebaseAuth
+            val result = authProvider()
                 .createUserWithEmailAndPassword(email.trim(), password)
                 .await()
 
@@ -22,7 +23,8 @@ class AuthRepository(
                 ?: return AuthResult.Error("Account creation failed.")
 
             AuthResult.Success(uid)
-
+        } catch (e: IllegalStateException) {
+            AuthResult.Error("Firebase is not configured on this build (missing app/google-services.json).")
         } catch (e: Exception) {
             AuthResult.Error(e.localizedMessage ?: "Unable to create account.")
         }
@@ -30,7 +32,7 @@ class AuthRepository(
 
     suspend fun signIn(email: String, password: String): AuthResult {
         return try {
-            val result = firebaseAuth
+            val result = authProvider()
                 .signInWithEmailAndPassword(email.trim(), password)
                 .await()
 
@@ -38,7 +40,8 @@ class AuthRepository(
                 ?: return AuthResult.Error("Sign in failed.")
 
             AuthResult.Success(uid)
-
+        } catch (e: IllegalStateException) {
+            AuthResult.Error("Firebase is not configured on this build (missing app/google-services.json).")
         } catch (e: Exception) {
             AuthResult.Error(e.localizedMessage ?: "Unable to sign in.")
         }
@@ -46,15 +49,16 @@ class AuthRepository(
 
     suspend fun resetPassword(email: String): AuthResult {
         return try {
-            firebaseAuth.sendPasswordResetEmail(email.trim()).await()
+            authProvider().sendPasswordResetEmail(email.trim()).await()
             AuthResult.Success("")
-
+        } catch (e: IllegalStateException) {
+            AuthResult.Error("Firebase is not configured on this build (missing app/google-services.json).")
         } catch (e: Exception) {
             AuthResult.Error(e.localizedMessage ?: "Unable to send reset email.")
         }
     }
 
     fun signOut() {
-        firebaseAuth.signOut()
+        runCatching { authProvider().signOut() }
     }
 }

@@ -1,36 +1,56 @@
-
 package com.dailyplannerum.ui.navigation
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-
 import com.dailyplannerum.ui.auth.AuthScreen
 import com.dailyplannerum.ui.auth.AuthViewModel
 import com.dailyplannerum.ui.heat.HeatGuideScreen
 import com.dailyplannerum.ui.profile.PreferencesScreen
 import com.dailyplannerum.ui.profile.PreferencesViewModel
+import com.dailyplannerum.ui.theme.CardBorder
+import com.dailyplannerum.ui.theme.CyanFocus
+import com.dailyplannerum.ui.theme.NavyBg
+import com.dailyplannerum.ui.theme.TextSecondary
 import com.dailyplannerum.ui.timetable.TimetableScreen
 import com.dailyplannerum.ui.timetable.TimetableViewModel
 
@@ -46,15 +66,14 @@ enum class AppDestination(
 }
 
 /**
- * Root navigation container sharing M1 state
- * directly into Module 3's HeatGuideScreen.
+ * Root navigation container sharing M1 state ([TimetableViewModel], [PreferencesViewModel])
+ * directly into Module 3's [HeatGuideScreen].
  */
 @Composable
 fun DailyPlannerApp(
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
-
     val authViewModel: AuthViewModel = viewModel()
     val timetableViewModel: TimetableViewModel = viewModel()
     val preferencesViewModel: PreferencesViewModel = viewModel()
@@ -65,62 +84,94 @@ fun DailyPlannerApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val bottomDestinations = AppDestination.entries.filter {
-        it.showInBottomBar
-    }
+    val bottomDestinations = AppDestination.entries.filter { it.showInBottomBar }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = NavyBg,
         bottomBar = {
-            NavigationBar {
-                bottomDestinations.forEach { destination ->
-                    val selected = currentRoute == destination.route
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NavyBg)
+            ) {
+                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f), thickness = 1.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    bottomDestinations.forEach { destination ->
+                        val selected = currentRoute == destination.route
+                        val itemColor = if (selected) CyanFocus else TextSecondary
 
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(
-                                    navController.graph.findStartDestination().id
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
                                 ) {
-                                    saveState = true
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Top cyan indicator bar
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                                    .background(if (selected) CyanFocus else Color.Transparent)
+                            )
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CompositionLocalProvider(LocalContentColor provides itemColor) {
+                                    NavTabIcon(destination = destination)
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                                Text(
+                                    text = destination.label,
+                                    color = itemColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
                             }
-                        },
-                        icon = {
-                            NavTabIcon(destination = destination)
-                        },
-                        label = {
-                            Text(destination.label)
+
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
-                    )
+                    }
                 }
             }
         }
     ) { innerPadding ->
-
         NavHost(
             navController = navController,
             startDestination = AppDestination.AUTH.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-
             composable(AppDestination.AUTH.route) {
                 AuthScreen(
                     viewModel = authViewModel,
                     onAuthenticated = { uid ->
-
                         // Pass authenticated user ID to timetable ViewModel
                         timetableViewModel.setUserId(uid)
 
-                        navController.navigate(
-                            AppDestination.TIMETABLE.route
-                        ) {
-                            popUpTo(
-                                navController.graph.findStartDestination().id
-                            ) {
+                        navController.navigate(AppDestination.TIMETABLE.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
                             launchSingleTop = true
@@ -155,12 +206,9 @@ fun DailyPlannerApp(
 @Composable
 private fun NavTabIcon(destination: AppDestination) {
     val color = LocalContentColor.current
-
     Canvas(modifier = Modifier.size(20.dp)) {
-        val stroke = Stroke(width = 2.dp.toPx())
-
+        val stroke = Stroke(width = 1.6.dp.toPx())
         when (destination) {
-
             AppDestination.AUTH -> {
                 drawCircle(
                     color = color,
@@ -168,7 +216,6 @@ private fun NavTabIcon(destination: AppDestination) {
                     center = Offset(size.width * 0.5f, size.height * 0.32f),
                     style = stroke
                 )
-
                 drawArc(
                     color = color,
                     startAngle = 200f,
@@ -179,7 +226,6 @@ private fun NavTabIcon(destination: AppDestination) {
                     style = stroke
                 )
             }
-
             AppDestination.TIMETABLE -> {
                 drawRoundRect(
                     color = color,
@@ -188,7 +234,6 @@ private fun NavTabIcon(destination: AppDestination) {
                     cornerRadius = CornerRadius(3.dp.toPx()),
                     style = stroke
                 )
-
                 drawLine(
                     color = color,
                     start = Offset(size.width * 0.1f, size.height * 0.4f),
@@ -196,19 +241,16 @@ private fun NavTabIcon(destination: AppDestination) {
                     strokeWidth = stroke.width
                 )
             }
-
             AppDestination.HEAT_GUIDE -> {
                 drawCircle(
                     color = color,
                     radius = size.minDimension * 0.26f,
                     style = stroke
                 )
-
                 val rayStart = size.minDimension * 0.36f
                 val rayEnd = size.minDimension * 0.48f
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-
                 listOf(
                     Offset(0f, -1f),
                     Offset(0f, 1f),
@@ -217,36 +259,26 @@ private fun NavTabIcon(destination: AppDestination) {
                 ).forEach { dir ->
                     drawLine(
                         color = color,
-                        start = Offset(
-                            cx + dir.x * rayStart,
-                            cy + dir.y * rayStart
-                        ),
-                        end = Offset(
-                            cx + dir.x * rayEnd,
-                            cy + dir.y * rayEnd
-                        ),
+                        start = Offset(cx + dir.x * rayStart, cy + dir.y * rayStart),
+                        end = Offset(cx + dir.x * rayEnd, cy + dir.y * rayEnd),
                         strokeWidth = stroke.width
                     )
                 }
             }
-
             AppDestination.PREFERENCES -> {
                 val ys = listOf(0.25f, 0.5f, 0.75f)
                 val knobXs = listOf(0.35f, 0.68f, 0.45f)
-
                 ys.forEachIndexed { index, yRatio ->
                     val y = size.height * yRatio
-
                     drawLine(
                         color = color,
                         start = Offset(size.width * 0.12f, y),
                         end = Offset(size.width * 0.88f, y),
                         strokeWidth = stroke.width
                     )
-
                     drawCircle(
                         color = color,
-                        radius = 2.5.dp.toPx(),
+                        radius = 2.2.dp.toPx(),
                         center = Offset(size.width * knobXs[index], y)
                     )
                 }
