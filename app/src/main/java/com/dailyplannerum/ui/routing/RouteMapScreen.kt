@@ -1,5 +1,9 @@
 package com.dailyplannerum.ui.routing
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -139,8 +143,65 @@ fun RouteMapScreen(preferences: UserPreferences) {
                     Text(chosen.nodeIds.joinToString(" → ") { names.getValue(it) })
                     Text("${chosen.distanceM.roundToInt()} m · ${(chosen.coveredShare * 100).roundToInt()}% covered · ${(chosen.shadeLevel * 100).roundToInt()}% shaded")
                     Text(result.reason)
+
+                    val mapsUri = remember(chosen.nodeIds) { walkingDirectionsUri(chosen.nodeIds) }
+                    OutlinedButton(
+                        enabled = mapsUri != null,
+                        onClick = {
+                            mapsUri?.let { openMaps(context, it) }
+                        }
+                    ) {
+                        Text("Open in Google Maps")
+                    }
+                    Text(
+                        if (mapsUri == null) "Google Maps directions are unavailable for this itinerary."
+                        else "Google Maps may choose different walkways between these landmarks."
+                    )
                 }
             }
+        }
+    }
+}
+
+// Place-name queries until pedestrian entrances have been surveyed.
+private val mapsPlaces = mapOf(
+    "FSKTM" to "Faculty of Computer Science and Information Technology, Universiti Malaya",
+    "UM_ARENA" to "UM Arena, Universiti Malaya",
+    "DEWAN_TUNKU_CANSELOR" to "Dewan Tunku Canselor, Universiti Malaya",
+    "UM_LIBRARY" to "Main Library, Universiti Malaya"
+)
+
+private fun walkingDirectionsUri(nodeIds: List<NodeId>): Uri? {
+    // Keep within the three-waypoint limit of the mobile browser fallback.
+    if (nodeIds.size !in 2..5) return null
+    val places = nodeIds.map { mapsPlaces[it] ?: return null }
+    return mapsDirectionsBuilder(places.last())
+        .appendQueryParameter("origin", places.first())
+        .apply {
+            val waypoints = places.drop(1).dropLast(1)
+            if (waypoints.isNotEmpty()) appendQueryParameter("waypoints", waypoints.joinToString("|"))
+        }
+        .build()
+}
+
+private fun mapsDirectionsBuilder(destination: String): Uri.Builder =
+    Uri.Builder()
+        .scheme("https")
+        .authority("www.google.com")
+        .path("/maps/dir/")
+        .appendQueryParameter("api", "1")
+        .appendQueryParameter("destination", destination)
+        .appendQueryParameter("travelmode", "walking")
+
+private fun openMaps(context: android.content.Context, uri: Uri) {
+    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(Intent(intent).setPackage("com.google.android.apps.maps"))
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No app can open Google Maps.", Toast.LENGTH_SHORT).show()
         }
     }
 }
