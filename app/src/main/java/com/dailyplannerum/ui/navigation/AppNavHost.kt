@@ -1,5 +1,6 @@
 package com.dailyplannerum.ui.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,13 +20,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,12 +71,10 @@ enum class AppDestination(
     val label: String,
     val showInBottomBar: Boolean
 ) {
-    AUTH(route = "auth", label = "Account", showInBottomBar = true),
+    TODAY(route = "today", label = "Today", showInBottomBar = true),
     TIMETABLE(route = "timetable", label = "Timetable", showInBottomBar = true),
-    HEAT_GUIDE(route = "heat_guide", label = "Heat Guide", showInBottomBar = true),
     ROUTES(route = "routes", label = "Routes", showInBottomBar = true),
-    DAILY_PLAN(route = "daily_plan", label = "AI Plan", showInBottomBar = true),
-    PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true),
+    PROFILE(route = "profile", label = "Profile", showInBottomBar = true),
     NOTIFICATION_SETTINGS(route = "notification_settings", label = "Alerts", showInBottomBar = false),
     ADMIN(route = "admin", label = "Admin", showInBottomBar = false),
     COMMUTE(route = "commute", label = "Commute", showInBottomBar = false)
@@ -80,7 +82,7 @@ enum class AppDestination(
 
 /**
  * Root navigation container sharing M1 state ([TimetableViewModel], [PreferencesViewModel])
- * directly into Module 3's [HeatGuideScreen].
+ * across Today (AI Plan + Heat Guide), Timetable, Routes, and Profile (Account + Preferences).
  */
 @Composable
 fun DailyPlannerApp(
@@ -118,7 +120,18 @@ fun DailyPlannerApp(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     bottomDestinations.forEach { destination ->
-                        val selected = currentRoute == destination.route
+                        val selected = when (destination) {
+                            AppDestination.TODAY ->
+                                currentRoute == AppDestination.TODAY.route ||
+                                    currentRoute == AppDestination.NOTIFICATION_SETTINGS.route
+                            AppDestination.ROUTES ->
+                                currentRoute == AppDestination.ROUTES.route ||
+                                    currentRoute == AppDestination.COMMUTE.route
+                            AppDestination.PROFILE ->
+                                currentRoute == AppDestination.PROFILE.route ||
+                                    currentRoute == AppDestination.ADMIN.route
+                            else -> currentRoute == destination.route
+                        }
                         val itemColor = if (selected) CyanFocus else TextSecondary
 
                         Column(
@@ -174,37 +187,42 @@ fun DailyPlannerApp(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = AppDestination.AUTH.route,
+            startDestination = AppDestination.PROFILE.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(AppDestination.AUTH.route) {
-                AuthScreen(
-                    viewModel = authViewModel,
-                    onAuthenticated = { uid ->
-                        // Pass authenticated user ID to timetable ViewModel
-                        timetableViewModel.setUserId(uid)
-
-                        navController.navigate(AppDestination.TIMETABLE.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+            composable(AppDestination.TODAY.route) {
+                var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SegmentedTabBar(
+                        tabs = listOf("AI Plan", "Heat Guide"),
+                        selectedIndex = selectedSubTab,
+                        onSelect = { selectedSubTab = it }
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (selectedSubTab == 0) {
+                            DailyPlanScreen(
+                                classes = timetableState.entries,
+                                heatSensitivity = preferencesState.preferences.heatSensitivity,
+                                onOpenAlertSettings = { facts ->
+                                    latestPlanFacts = facts
+                                    navController.navigate(AppDestination.NOTIFICATION_SETTINGS.route) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                        } else {
+                            HeatGuideScreen(
+                                classes = timetableState.entries,
+                                heatSensitivity = preferencesState.preferences.heatSensitivity
+                            )
                         }
                     }
-                )
+                }
             }
 
             composable(AppDestination.TIMETABLE.route) {
                 TimetableScreen(
                     viewModel = timetableViewModel
-                )
-            }
-
-            composable(AppDestination.HEAT_GUIDE.route) {
-                HeatGuideScreen(
-                    classes = timetableState.entries,
-                    heatSensitivity = preferencesState.preferences.heatSensitivity
                 )
             }
 
@@ -225,19 +243,6 @@ fun DailyPlannerApp(
                 )
             }
 
-            composable(AppDestination.DAILY_PLAN.route) {
-                DailyPlanScreen(
-                    classes = timetableState.entries,
-                    heatSensitivity = preferencesState.preferences.heatSensitivity,
-                    onOpenAlertSettings = { facts ->
-                        latestPlanFacts = facts
-                        navController.navigate(AppDestination.NOTIFICATION_SETTINGS.route) {
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-
             composable(AppDestination.NOTIFICATION_SETTINGS.route) {
                 NotificationSettingsScreen(
                     currentFacts = latestPlanFacts,
@@ -245,15 +250,41 @@ fun DailyPlannerApp(
                 )
             }
 
-            composable(AppDestination.PREFERENCES.route) {
-                PreferencesScreen(
-                    viewModel = preferencesViewModel,
-                    onOpenAdmin = {
-                        navController.navigate(AppDestination.ADMIN.route) {
-                            launchSingleTop = true
+            composable(AppDestination.PROFILE.route) {
+                var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SegmentedTabBar(
+                        tabs = listOf("Account", "Preferences"),
+                        selectedIndex = selectedSubTab,
+                        onSelect = { selectedSubTab = it }
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (selectedSubTab == 0) {
+                            AuthScreen(
+                                viewModel = authViewModel,
+                                onAuthenticated = { uid ->
+                                    timetableViewModel.setUserId(uid)
+                                    navController.navigate(AppDestination.TIMETABLE.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            )
+                        } else {
+                            PreferencesScreen(
+                                viewModel = preferencesViewModel,
+                                onOpenAdmin = {
+                                    navController.navigate(AppDestination.ADMIN.route) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
                         }
                     }
-                )
+                }
             }
 
             composable(AppDestination.ADMIN.route) {
@@ -266,44 +297,57 @@ fun DailyPlannerApp(
 }
 
 @Composable
+private fun SegmentedTabBar(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = NavyBg,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEachIndexed { index, title ->
+                val isSelected = index == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) CyanFocus.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { onSelect(index) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = if (isSelected) CyanFocus else TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun NavTabIcon(destination: AppDestination) {
     val color = LocalContentColor.current
     Canvas(modifier = Modifier.size(20.dp)) {
         val stroke = Stroke(width = 1.6.dp.toPx())
         when (destination) {
-            AppDestination.AUTH -> {
-                drawCircle(
-                    color = color,
-                    radius = size.minDimension * 0.22f,
-                    center = Offset(size.width * 0.5f, size.height * 0.32f),
-                    style = stroke
-                )
-                drawArc(
-                    color = color,
-                    startAngle = 200f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(size.width * 0.15f, size.height * 0.52f),
-                    size = Size(size.width * 0.7f, size.height * 0.55f),
-                    style = stroke
-                )
-            }
-            AppDestination.TIMETABLE -> {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(size.width * 0.1f, size.height * 0.15f),
-                    size = Size(size.width * 0.8f, size.height * 0.75f),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
-                    style = stroke
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(size.width * 0.1f, size.height * 0.4f),
-                    end = Offset(size.width * 0.9f, size.height * 0.4f),
-                    strokeWidth = stroke.width
-                )
-            }
-            AppDestination.HEAT_GUIDE -> {
+            AppDestination.TODAY,
+            AppDestination.NOTIFICATION_SETTINGS -> {
                 drawCircle(
                     color = color,
                     radius = size.minDimension * 0.26f,
@@ -327,6 +371,21 @@ private fun NavTabIcon(destination: AppDestination) {
                     )
                 }
             }
+            AppDestination.TIMETABLE -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(size.width * 0.1f, size.height * 0.15f),
+                    size = Size(size.width * 0.8f, size.height * 0.75f),
+                    cornerRadius = CornerRadius(3.dp.toPx()),
+                    style = stroke
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(size.width * 0.1f, size.height * 0.4f),
+                    end = Offset(size.width * 0.9f, size.height * 0.4f),
+                    strokeWidth = stroke.width
+                )
+            }
             AppDestination.ROUTES,
             AppDestination.COMMUTE -> {
                 val start = Offset(size.width * 0.2f, size.height * 0.8f)
@@ -335,44 +394,23 @@ private fun NavTabIcon(destination: AppDestination) {
                 drawCircle(color, radius = 2.dp.toPx(), center = start)
                 drawCircle(color, radius = 2.dp.toPx(), center = end)
             }
-
-            AppDestination.DAILY_PLAN,
-            AppDestination.NOTIFICATION_SETTINGS -> {
-                drawRoundRect(
+            AppDestination.PROFILE,
+            AppDestination.ADMIN -> {
+                drawCircle(
                     color = color,
-                    topLeft = Offset(size.width * 0.14f, size.height * 0.12f),
-                    size = Size(size.width * 0.72f, size.height * 0.76f),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
+                    radius = size.minDimension * 0.22f,
+                    center = Offset(size.width * 0.5f, size.height * 0.32f),
                     style = stroke
                 )
-                listOf(0.36f, 0.54f, 0.72f).forEach { yRatio ->
-                    drawLine(
-                        color = color,
-                        start = Offset(size.width * 0.28f, size.height * yRatio),
-                        end = Offset(size.width * 0.72f, size.height * yRatio),
-                        strokeWidth = stroke.width
-                    )
-                }
-            }
-
-            AppDestination.PREFERENCES,
-            AppDestination.ADMIN -> {
-                val ys = listOf(0.25f, 0.5f, 0.75f)
-                val knobXs = listOf(0.35f, 0.68f, 0.45f)
-                ys.forEachIndexed { index, yRatio ->
-                    val y = size.height * yRatio
-                    drawLine(
-                        color = color,
-                        start = Offset(size.width * 0.12f, y),
-                        end = Offset(size.width * 0.88f, y),
-                        strokeWidth = stroke.width
-                    )
-                    drawCircle(
-                        color = color,
-                        radius = 2.2.dp.toPx(),
-                        center = Offset(size.width * knobXs[index], y)
-                    )
-                }
+                drawArc(
+                    color = color,
+                    startAngle = 200f,
+                    sweepAngle = 140f,
+                    useCenter = false,
+                    topLeft = Offset(size.width * 0.15f, size.height * 0.52f),
+                    size = Size(size.width * 0.7f, size.height * 0.55f),
+                    style = stroke
+                )
             }
         }
     }
