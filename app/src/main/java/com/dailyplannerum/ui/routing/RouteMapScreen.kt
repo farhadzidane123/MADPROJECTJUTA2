@@ -231,7 +231,7 @@ fun RouteMapScreen(
                 border = BorderStroke(1.dp, BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     CampusLandmarkMap()
                 }
             }
