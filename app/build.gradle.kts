@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.firebase.ai)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.mlkit.text.recognition)
 
     // Google Maps Compose
     implementation("com.google.maps.android:maps-compose:6.12.2")

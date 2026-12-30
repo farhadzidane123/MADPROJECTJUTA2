@@ -1,6 +1,9 @@
 package com.dailyplannerum.ui.timetable
 
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Task
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +54,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -281,6 +287,19 @@ class TimetableViewModel(
                 parseErrors = result.errors,
                 isUsingMockData = if (result.entries.isNotEmpty()) isMock else it.isUsingMockData,
                 statusMessage = "Imported ${result.entries.size} class(es) with ${result.errors.size} error(s). CSV entries are currently local only."
+            )
+        }
+    }
+
+    // Import validated entries from PNG OCR preview (merges without duplicates)
+    fun importOcrEntries(newEntries: List<ClassEntry>) {
+        if (newEntries.isEmpty()) return
+        _uiState.update { current ->
+            val merged = (current.entries + newEntries).distinct()
+            current.copy(
+                entries = merged,
+                isUsingMockData = false,
+                statusMessage = "Imported ${newEntries.size} class(es) from PNG image."
             )
         }
     }
@@ -597,7 +616,25 @@ fun TimetableScreen(
             }
         }
 
-        // Import CSV Card
+        // Import Timetable Card (CSV or PNG Image OCR)
+        var selectedImportFormat by remember { mutableStateOf("CSV") }
+        var isScanningPng by remember { mutableStateOf(false) }
+        var ocrPreview by remember { mutableStateOf<ImageOcrImportResult?>(null) }
+        val coroutineScope = rememberCoroutineScope()
+
+        val pngPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent()
+        ) { uri: Uri? ->
+            if (uri != null) {
+                isScanningPng = true
+                ocrPreview = null
+                coroutineScope.launch {
+                    ocrPreview = TimetableImageImporter.extractFromUri(context, uri)
+                    isScanningPng = false
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -618,112 +655,291 @@ fun TimetableScreen(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Import CSV",
+                    text = "Import Timetable",
                     color = TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            OutlinedTextField(
-                value = state.csvInput,
-                onValueChange = viewModel::onCsvInputChange,
-                placeholder = {
-                    Column {
-                        Text("Paste CSV rows (with header)", color = TextSecondary, fontSize = 13.sp)
-                        Text(
-                            "Drag & drop or paste your schedule data",
-                            color = TextSecondary.copy(alpha = 0.7f),
-                            fontSize = 11.sp
-                        )
-                    }
-                },
-                leadingIcon = {
-                    Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = TextSecondary)
-                },
-                minLines = 3,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedContainerColor = SegmentedBg,
-                    unfocusedContainerColor = SegmentedBg
-                ),
+            // Format Selector (CSV vs PNG OCR)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 84.dp)
-                    .drawBehind {
-                        drawRoundRect(
-                            color = CardBorder,
-                            cornerRadius = CornerRadius(12.dp.toPx()),
-                            style = Stroke(
-                                width = 1.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                            )
-                        )
-                    }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SegmentedBg)
+                    .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
-                        .clickable { viewModel.importCsvText(state.csvInput, isMock = false) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                listOf("CSV" to "CSV", "PNG" to "PNG Image (OCR)").forEach { (key, label) ->
+                    val isSelected = selectedImportFormat == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (isSelected) {
+                                    Modifier.background(
+                                        Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd))
+                                    )
+                                } else {
+                                    Modifier.background(Color.Transparent)
+                                }
+                            )
+                            .clickable { selectedImportFormat = key }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Task,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
                         Text(
-                            text = "Parse CSV",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = label,
+                            color = if (isSelected) Color.White else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
+            }
+
+            if (selectedImportFormat == "CSV") {
+                OutlinedTextField(
+                    value = state.csvInput,
+                    onValueChange = viewModel::onCsvInputChange,
+                    placeholder = {
+                        Column {
+                            Text("Paste CSV rows (with header)", color = TextSecondary, fontSize = 13.sp)
+                            Text(
+                                "Drag & drop or paste your schedule data",
+                                color = TextSecondary.copy(alpha = 0.7f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = TextSecondary)
+                    },
+                    minLines = 3,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedContainerColor = SegmentedBg,
+                        unfocusedContainerColor = SegmentedBg
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 84.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = CardBorder,
+                                cornerRadius = CornerRadius(12.dp.toPx()),
+                                style = Stroke(
+                                    width = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                                )
+                            )
+                        }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
+                            .clickable { viewModel.importCsvText(state.csvInput, isMock = false) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Task,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Parse CSV",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SegmentedBg)
+                            .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.loadSampleCsvFromAssets(context) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Load Mock CSV",
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            } else {
+                // PNG Image (On-Device OCR) Option
+                Text(
+                    text = "Select a PNG timetable screenshot. Processed 100% on-device—no image is uploaded or stored.",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
+                        .fillMaxWidth()
+                        .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(SegmentedBg)
-                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                        .clickable { viewModel.loadSampleCsvFromAssets(context) },
+                        .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
+                        .clickable(enabled = !isScanningPng) {
+                            pngPickerLauncher.launch("image/png")
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    if (isScanningPng) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Scanning PNG on-device...",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Image,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Choose PNG Timetable",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Preview & Confirmation Gate (no blind auto-save)
+                ocrPreview?.let { result ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SegmentedBg)
+                            .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Description,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Load Mock CSV",
-                            color = TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        result.errorMessage?.let { err ->
+                            Text(text = err, color = HeatRed, fontSize = 12.sp)
+                        }
+
+                        if (result.entries.isNotEmpty()) {
+                            Text(
+                                text = "Detected ${result.entries.size} class(es) — review before importing:",
+                                color = CyanFocus,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            result.entries.forEach { entry ->
+                                Text(
+                                    text = "• ${entry.dayOfWeek} ${entry.startTime}–${entry.endTime} · ${entry.courseCode} (${entry.locationNodeId})",
+                                    color = TextPrimary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
+                                        .clickable {
+                                            viewModel.importOcrEntries(result.entries)
+                                            ocrPreview = null
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Confirm Import",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CardSurface)
+                                        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                                        .clickable { ocrPreview = null },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Discard",
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        if (result.skippedLines.isNotEmpty()) {
+                            Text(
+                                text = "Skipped ${result.skippedLines.size} unrecognized line(s).",
+                                color = HeatAmber,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
             }
