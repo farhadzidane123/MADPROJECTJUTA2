@@ -16,7 +16,9 @@ data class CampusPath(
     val to: NodeId,
     val distanceM: Double,
     val coveredShare: Double,
-    val shadeLevel: Double
+    val shadeLevel: Double,
+    val label: String = "",
+    val straightLineEstimate: Boolean = false
 )
 
 data class SafetyContent(val id: String, val title: String, val body: String)
@@ -101,7 +103,9 @@ object CampusDataRepository {
                     to = it.getString("to"),
                     distanceM = it.getDouble("distanceM"),
                     coveredShare = it.getDouble("coveredShare"),
-                    shadeLevel = it.getDouble("shadeLevel")
+                    shadeLevel = it.getDouble("shadeLevel"),
+                    label = it.optString("label"),
+                    straightLineEstimate = it.optBoolean("straightLineEstimate")
                 )
             },
             refillPoints = root.getJSONArray("refillPoints").mapObjects {

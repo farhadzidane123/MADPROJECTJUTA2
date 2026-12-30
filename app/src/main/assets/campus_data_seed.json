@@ -1,17 +1,88 @@
 {
-  "note": "MOCK DATA - not surveyed. Distances, cover, shade, refill points and feedback are invented for the demo.",
+  "note": "Walking distances are approximate reference estimates supplied by the team; the Kompleks Perdanasiswa shortcut uses straight-line distance, not a measured walkway length. Rain cover and shade are team estimates. Refill points and feedback remain mock.",
   "paths": [
-    { "id": "p1", "from": "FSKTM", "to": "UM_ARENA", "distanceM": 600, "coveredShare": 0.3, "shadeLevel": 0.5 },
-    { "id": "p2", "from": "UM_ARENA", "to": "DEWAN_TUNKU_CANSELOR", "distanceM": 450, "coveredShare": 0.2, "shadeLevel": 0.4 },
-    { "id": "p3", "from": "FSKTM", "to": "DEWAN_TUNKU_CANSELOR", "distanceM": 850, "coveredShare": 0.7, "shadeLevel": 0.8 }
+    {
+      "id": "p1",
+      "from": "FSKTM",
+      "to": "UM_ARENA",
+      "distanceM": 1930,
+      "coveredShare": 0.01,
+      "shadeLevel": 0.06,
+      "label": "Lingkungan Budi and Lingkaran Wawasan"
+    },
+    {
+      "id": "p2",
+      "from": "UM_ARENA",
+      "to": "DEWAN_TUNKU_CANSELOR",
+      "distanceM": 1400,
+      "coveredShare": 0.1,
+      "shadeLevel": 0.15,
+      "label": "Lingkaran Wawasan and Lingkungan Budi"
+    },
+    {
+      "id": "p3",
+      "from": "FSKTM",
+      "to": "DEWAN_TUNKU_CANSELOR",
+      "distanceM": 1260,
+      "coveredShare": 0.25,
+      "shadeLevel": 0.3,
+      "label": "Lingkungan Budi"
+    },
+    {
+      "id": "p4",
+      "from": "FSKTM",
+      "to": "UM_LIBRARY",
+      "distanceM": 1150,
+      "coveredShare": 0.25,
+      "shadeLevel": 0.3,
+      "label": "Lingkungan Budi"
+    },
+    {
+      "id": "p5",
+      "from": "UM_LIBRARY",
+      "to": "DEWAN_TUNKU_CANSELOR",
+      "distanceM": 350,
+      "coveredShare": 0,
+      "shadeLevel": 0.85,
+      "label": "Lingkungan Budi"
+    },
+    {
+      "id": "p6",
+      "from": "UM_LIBRARY",
+      "to": "DEWAN_TUNKU_CANSELOR",
+      "distanceM": 324,
+      "coveredShare": 0.5,
+      "shadeLevel": 0.5,
+      "label": "Kompleks Perdanasiswa",
+      "straightLineEstimate": true
+    }
   ],
   "refillPoints": [
-    { "id": "r1", "name": "FSKTM refill point (mock)", "nodeId": "FSKTM" },
-    { "id": "r2", "name": "UM Arena refill point (mock)", "nodeId": "UM_ARENA" }
+    {
+      "id": "r1",
+      "name": "FSKTM refill point (mock)",
+      "nodeId": "FSKTM"
+    },
+    {
+      "id": "r2",
+      "name": "UM Arena refill point (mock)",
+      "nodeId": "UM_ARENA"
+    }
   ],
   "safetyContent": [
-    { "id": "s1", "title": "Hot weather", "body": "Carry water and use shaded routes. General information, not medical advice." },
-    { "id": "s2", "title": "Heavy rain", "body": "Use covered walkways and allow extra travel time." }
+    {
+      "id": "s1",
+      "title": "Hot weather",
+      "body": "Carry water and use shaded routes. General information, not medical advice."
+    },
+    {
+      "id": "s2",
+      "title": "Heavy rain",
+      "body": "Use covered walkways and allow extra travel time."
+    }
   ],
-  "feedback": { "helpful": 12, "notHelpful": 3 }
+  "feedback": {
+    "helpful": 12,
+    "notHelpful": 3
+  }
 }

@@ -5,13 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,19 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dailyplannerum.core.*
 import com.dailyplannerum.data.OpenMeteoClient
 import com.dailyplannerum.data.campus.CampusDataRepository
@@ -50,10 +41,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 // Local palette tokens matching DailyPlannerUM Deep Navy-Slate theme
 // (Swap these with your Color.kt tokens if named differently)
@@ -65,8 +53,6 @@ private val CyanAccent = Color(0xFF29B6F6)
 private val CyanGradientEnd = Color(0xFF0288D1)
 private val TextPrimary = Color(0xFFEAF2FA)
 private val TextSecondary = Color(0xFF91A7C0)
-private val ActiveDemoPurple = Color(0xFF4F4670)
-private val GoldPin = Color(0xFFF5C451)
 
 @Composable
 fun RouteMapScreen(preferences: UserPreferences) {
@@ -75,8 +61,6 @@ fun RouteMapScreen(preferences: UserPreferences) {
     var campusError by remember { mutableStateOf(false) }
     var forecast by remember { mutableStateOf<WeatherSnapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var demo by rememberSaveable { mutableStateOf(false) }
-    var scenario by rememberSaveable { mutableStateOf(RouteCondition.CLEAR) }
     var startId by rememberSaveable { mutableStateOf("FSKTM") }
     var endId by rememberSaveable { mutableStateOf("DEWAN_TUNKU_CANSELOR") }
 
@@ -94,30 +78,25 @@ fun RouteMapScreen(preferences: UserPreferences) {
         loading = false
     }
 
-    val graph = remember(demo, campus.paths) {
-        if (demo) {
-            MockCampusGraph.graph
-        } else {
-            val edges = campus.paths.mapNotNull { path ->
-                runCatching {
-                    CampusEdge(path.id, path.from, path.to, path.distanceM, path.coveredShare, path.shadeLevel)
-                }.getOrNull()
-            }.distinctBy { it.id }
-            val names = MockCampusGraph.graph.landmarks.associate { it.id to it.name }
-            val nodes = edges.flatMap { listOf(it.from, it.to) }.distinct().map { id ->
-                CampusLandmark(id, names[id] ?: id.replace('_', ' '))
-            }
-            CampusGraph(nodes, edges)
+    val graph = remember(campus.paths) {
+        val edges = campus.paths.mapNotNull { path ->
+            runCatching {
+                CampusEdge(path.id, path.from, path.to, path.distanceM, path.coveredShare, path.shadeLevel)
+            }.getOrNull()
+        }.distinctBy { it.id }
+        val names = MockCampusGraph.graph.landmarks.associate { it.id to it.name }
+        val nodes = edges.flatMap { listOf(it.from, it.to) }.distinct().map { id ->
+            CampusLandmark(id, names[id] ?: id.replace('_', ' '))
         }
+        CampusGraph(nodes, edges)
     }
 
     val currentHour = remember(forecast) {
         val hour = campusTime("yyyy-MM-dd'T'HH':00'", System.currentTimeMillis())
         forecast?.hourly?.firstOrNull { it.hourIso == hour }
     }
-
+    // Prototype routing rule. Rain takes priority when both conditions apply.
     val condition = when {
-        demo -> scenario
         currentHour == null -> RouteCondition.CLEAR
         currentHour.precipitationProbability >= 50 && currentHour.precipitationMm > 0 -> RouteCondition.RAIN
         HeatCalculator.assess(
@@ -135,7 +114,6 @@ fun RouteMapScreen(preferences: UserPreferences) {
             graph, start.id, end.id, condition, preferences.walkingTolerance
         )
     }
-    val route = result?.route
 
     Column(
         modifier = Modifier
@@ -148,93 +126,19 @@ fun RouteMapScreen(preferences: UserPreferences) {
         // Header
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Campus routes",
+                text = "Campus walking routes",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
             )
             Text(
-                text = "Mock campus data · Schematic, not to scale",
+                text = "Walking distance, rain cover and shade are estimates.",
                 style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
             )
         }
 
-        // Forecast / Demo Segmented Toggle
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(CardSurface)
-                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SegmentedToggleButton(
-                label = "Forecast",
-                selected = !demo,
-                activeColor = CyanAccent.copy(alpha = 0.2f),
-                activeTextColor = CyanAccent,
-                onClick = { demo = false }
-            )
-            SegmentedToggleButton(
-                label = "Demo",
-                selected = demo,
-                activeColor = ActiveDemoPurple,
-                activeTextColor = TextPrimary,
-                onClick = { demo = true }
-            )
-        }
-
-        // Scenario Chips (Demo) or Live Forecast Status
-        if (demo) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RouteCondition.entries.forEach { option ->
-                    val isSelected = scenario == option
-                    Surface(
-                        modifier = Modifier.clickable { scenario = option },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) CyanAccent.copy(alpha = 0.16f) else CardSurface,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) CyanAccent else BorderSubtle
-                        )
-                    ) {
-                        Text(
-                            text = option.label(),
-                            color = if (isSelected) CyanAccent else TextSecondary,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        } else {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = CardSurface,
-                border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = when {
-                            loading -> "Loading forecast. Using distance for now."
-                            currentHour == null -> "No forecast for this hour. Using distance."
-                            else -> "${forecast?.source?.lowercase()?.replaceFirstChar { it.uppercase() }} forecast · ${condition.label()}"
-                        },
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    forecast?.takeIf { currentHour != null }?.let {
-                        Text(
-                            text = "Last updated ${campusTime("dd MMM, HH:mm", it.fetchedAtEpochMs)} MYT",
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-        }
+        RoutingForecast(loading, forecast?.takeIf { currentHour != null }, condition)
 
         if (start == null || end == null) {
             Surface(
@@ -244,7 +148,7 @@ fun RouteMapScreen(preferences: UserPreferences) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (campusError && !demo) "Campus data could not load. Try Demo." else "No campus connections available.",
+                    text = if (campusError) "Campus data could not load." else "No campus connections available.",
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(16.dp)
@@ -295,19 +199,15 @@ fun RouteMapScreen(preferences: UserPreferences) {
                 }
             }
 
-            // Styled Map Card with glowing cyan route schematic
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF0E1D2F),
+                color = CardSurface,
                 border = BorderStroke(1.dp, BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                RouteDiagram(
-                    graph = graph,
-                    selectedIds = route?.edges.orEmpty().map { it.id }.toSet(),
-                    startId = start.id,
-                    endId = end.id
-                )
+                Column(Modifier.padding(12.dp)) {
+                    CampusLandmarkMap()
+                }
             }
 
             // Route Summary Card
@@ -395,24 +295,14 @@ fun RouteMapScreen(preferences: UserPreferences) {
                                 )
                             }
 
-                            // Legend
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 5.dp)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(CyanAccent)
-                                )
-                                Text(
-                                    text = "Thick: selected route · Dashed: mostly covered · Dotted: mostly shaded with less cover",
-                                    color = TextSecondary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    lineHeight = 16.sp
-                                )
+                            val pathsById = campus.paths.associateBy { it.id }
+                            val selectedPaths = chosen.edges.mapNotNull { pathsById[it.id] }
+                            val labels = selectedPaths.map { it.label }.filter { it.isNotBlank() }
+                            if (labels.isNotEmpty()) {
+                                Text("Paths in order: ${labels.joinToString(" → ")}")
+                            }
+                            if (selectedPaths.any { it.straightLineEstimate }) {
+                                Text("This route includes a straight-line estimate for the Perdanasiswa shortcut. The walk may be longer.")
                             }
                         }
                     }
@@ -486,32 +376,6 @@ fun RouteMapScreen(preferences: UserPreferences) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SegmentedToggleButton(
-    label: String,
-    selected: Boolean,
-    activeColor: Color,
-    activeTextColor: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) activeColor else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (selected) activeTextColor else TextSecondary,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-            )
-        )
     }
 }
 
@@ -598,7 +462,44 @@ private fun campusTime(pattern: String, epochMs: Long): String =
         timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
     }.format(Date(epochMs))
 
-private fun RouteCondition.label(): String = name.lowercase().replaceFirstChar { it.uppercase() }
+@Composable
+private fun RoutingForecast(
+    loading: Boolean,
+    forecast: WeatherSnapshot?,
+    condition: RouteCondition
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = CardSurface,
+        contentColor = TextPrimary,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Campus forecast", style = MaterialTheme.typography.titleSmall)
+            val routingBasis = when {
+                loading -> "Forecast loading. Showing the shortest route for now."
+                forecast == null -> "Forecast unavailable for this hour. Showing the shortest route."
+                condition == RouteCondition.RAIN -> "Rain expected. Favouring paths with more rain cover."
+                condition == RouteCondition.HEAT -> "High heat risk. Favouring paths with more shade."
+                else -> "Showing the shortest route."
+            }
+            Text(routingBasis)
+            if (forecast != null) {
+                val source = when (forecast.source) {
+                    OpenMeteoClient.SOURCE_LIVE -> "Live Open-Meteo forecast"
+                    OpenMeteoClient.SOURCE_CACHED -> "Cached Open-Meteo forecast"
+                    OpenMeteoClient.SOURCE_SAMPLE -> "Sample weather"
+                    else -> forecast.source
+                }
+                Text(
+                    "$source · Updated ${campusTime("dd MMM, HH:mm", forecast.fetchedAtEpochMs)} MYT",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun LandmarkPicker(
@@ -655,83 +556,6 @@ private fun LandmarkPicker(
                         onSelect(landmark)
                     }
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RouteDiagram(
-    graph: CampusGraph,
-    selectedIds: Set<String>,
-    startId: String,
-    endId: String
-) {
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .height(210.dp)
-            .padding(12.dp)
-            .semantics {
-                contentDescription = "Campus schematic. The selected itinerary is listed below."
-            }
-    ) {
-        val points = graph.landmarks.mapIndexed { index, landmark ->
-            val angle = 2 * PI * index / graph.landmarks.size - PI / 2
-            landmark.id to Offset(
-                size.width * (0.5f + 0.37f * cos(angle).toFloat()),
-                size.height * (0.5f + 0.37f * sin(angle).toFloat())
-            )
-        }.toMap()
-
-        // Draw edges with glow for selected path
-        graph.edges.sortedBy { it.id in selectedIds }.forEach { edge ->
-            val selected = edge.id in selectedIds
-            val start = points.getValue(edge.from)
-            val end = points.getValue(edge.to)
-            val pattern = when {
-                edge.coveredShare >= 0.5 -> floatArrayOf(12.dp.toPx(), 6.dp.toPx())
-                edge.shadeLevel >= 0.5 -> floatArrayOf(3.dp.toPx(), 6.dp.toPx())
-                else -> null
-            }
-
-            if (selected) {
-                drawLine(
-                    color = CyanAccent.copy(alpha = 0.28f),
-                    start = start,
-                    end = end,
-                    strokeWidth = 10.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            drawLine(
-                color = if (selected) CyanAccent else BorderSubtle.copy(alpha = 0.9f),
-                start = start,
-                end = end,
-                strokeWidth = (if (selected) 4.dp else 2.dp).toPx(),
-                pathEffect = pattern?.let { PathEffect.dashPathEffect(it) },
-                cap = StrokeCap.Round
-            )
-        }
-
-        // Draw nodes with start (cyan) / end (gold) emphasis
-        points.forEach { (id, center) ->
-            when (id) {
-                startId -> {
-                    drawCircle(CyanAccent.copy(alpha = 0.28f), radius = 12.dp.toPx(), center = center)
-                    drawCircle(CyanAccent, radius = 7.dp.toPx(), center = center)
-                    drawCircle(Color.White, radius = 3.dp.toPx(), center = center)
-                }
-                endId -> {
-                    drawCircle(GoldPin.copy(alpha = 0.28f), radius = 12.dp.toPx(), center = center)
-                    drawCircle(GoldPin, radius = 7.dp.toPx(), center = center)
-                    drawCircle(Color.White, radius = 3.dp.toPx(), center = center)
-                }
-                else -> {
-                    drawCircle(CardSurfaceElevated, radius = 6.dp.toPx(), center = center)
-                    drawCircle(TextPrimary, radius = 4.dp.toPx(), center = center)
-                }
             }
         }
     }
