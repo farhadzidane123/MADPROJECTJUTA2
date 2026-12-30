@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dailyplannerum.core.DailyPlanFacts
+import com.dailyplannerum.ui.alerts.DailyPlanScreen
+import com.dailyplannerum.ui.alerts.NotificationSettingsScreen
 import com.dailyplannerum.ui.auth.AuthScreen
 import com.dailyplannerum.ui.auth.AuthViewModel
 import com.dailyplannerum.ui.heat.HeatGuideScreen
@@ -64,7 +69,9 @@ enum class AppDestination(
     TIMETABLE(route = "timetable", label = "Timetable", showInBottomBar = true),
     HEAT_GUIDE(route = "heat_guide", label = "Heat Guide", showInBottomBar = true),
     ROUTES(route = "routes", label = "Routes", showInBottomBar = true),
-    PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true)
+    DAILY_PLAN(route = "daily_plan", label = "AI Plan", showInBottomBar = true),
+    PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true),
+    NOTIFICATION_SETTINGS(route = "notification_settings", label = "Alerts", showInBottomBar = false)
 }
 
 /**
@@ -82,6 +89,7 @@ fun DailyPlannerApp(
 
     val timetableState by timetableViewModel.uiState.collectAsState()
     val preferencesState by preferencesViewModel.uiState.collectAsState()
+    var latestPlanFacts by remember { mutableStateOf<DailyPlanFacts?>(null) }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -200,6 +208,26 @@ fun DailyPlannerApp(
                 RouteMapScreen(preferences = preferencesState.preferences)
             }
 
+            composable(AppDestination.DAILY_PLAN.route) {
+                DailyPlanScreen(
+                    classes = timetableState.entries,
+                    heatSensitivity = preferencesState.preferences.heatSensitivity,
+                    onOpenAlertSettings = { facts ->
+                        latestPlanFacts = facts
+                        navController.navigate(AppDestination.NOTIFICATION_SETTINGS.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable(AppDestination.NOTIFICATION_SETTINGS.route) {
+                NotificationSettingsScreen(
+                    currentFacts = latestPlanFacts,
+                    onBackToPlan = { navController.popBackStack() }
+                )
+            }
+
             composable(AppDestination.PREFERENCES.route) {
                 PreferencesScreen(
                     viewModel = preferencesViewModel
@@ -277,6 +305,25 @@ private fun NavTabIcon(destination: AppDestination) {
                 drawLine(color, start, end, strokeWidth = stroke.width)
                 drawCircle(color, radius = 2.dp.toPx(), center = start)
                 drawCircle(color, radius = 2.dp.toPx(), center = end)
+            }
+
+            AppDestination.DAILY_PLAN,
+            AppDestination.NOTIFICATION_SETTINGS -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(size.width * 0.14f, size.height * 0.12f),
+                    size = Size(size.width * 0.72f, size.height * 0.76f),
+                    cornerRadius = CornerRadius(3.dp.toPx()),
+                    style = stroke
+                )
+                listOf(0.36f, 0.54f, 0.72f).forEach { yRatio ->
+                    drawLine(
+                        color = color,
+                        start = Offset(size.width * 0.28f, size.height * yRatio),
+                        end = Offset(size.width * 0.72f, size.height * yRatio),
+                        strokeWidth = stroke.width
+                    )
+                }
             }
 
             AppDestination.PREFERENCES -> {
