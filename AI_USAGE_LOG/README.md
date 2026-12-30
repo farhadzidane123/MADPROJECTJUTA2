@@ -23,7 +23,17 @@ Member identification currently uses the role supplied by the user. The member s
 
 The four routing foundation files were committed and pushed as [a29aadd](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/a29aadd). The feature branch was `feature/m2-mock-campus-routing`. The merge is now on `main`.
 
-**Testing phase pending.** Record the revision tested, expected and actual results, pass/fail status, screenshots, and any fixes and retests. Check the three Demo conditions, walking tolerance, Forecast mode, and the Google Maps walking handoff. Campus distances, shade and cover remain mock data.
+**Original release checkpoint.** Integrated device testing was pending when the first Module 2 merge was recorded. Later checks and changes appear below.
+
+## Module 2 development notes
+
+**From a mock graph to a usable screen.** Mobile Developer B asked Codex to start with fixed campus landmarks and mock distances so the team could test the routing logic without an external mapping service. The first implementation validated paths and used Dijkstra’s algorithm to compare walking distance, rain cover and shade. The user asked for the scoring to be explained and for the work to stay on a feature branch. The team then added the Routes screen, a repeatable weather demo, and forecast-based routing using the existing Open-Meteo feed. These changes were integrated in [5c2cfa2](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/5c2cfa2).
+
+**Google Maps handoff.** The user wanted other students to be able to open walking directions from the suggested itinerary. Codex added a Maps URL that sends the selected start, destination and supported intermediate landmarks. The user tried the idea of a separate current-location link, then chose to keep only the original handoff. DailyPlannerUM does not read device location for this. Google Maps computes its own walk between the landmarks and can choose different walkways. The user later reported checking the three original demo scenarios and the handoff. No revision or screenshots were supplied for that check, so it is recorded as member-reported verification of the earlier screen.
+
+**Interactive map and campus estimates.** The user chose osmdroid inside Compose AndroidView and supplied coordinates for FSKTM, UM Arena, DTC and UM Library. The map displays and labels those pins. It has no measured walkway geometry and does not calculate directions. The user supplied five walking reference estimates, confirmed student access from campus experience and estimated shade and cover. The Perdanasiswa shortcut is a sixth connection with a provisional 324 m straight-line estimate. The two library-to-DTC options keep separate cover and shade values. Codex applied the supplied values, kept the mock graph for automated tests and removed Demo from the regular screen at the user’s request. The forecast card explains when rain cover or shade affects the recommendation and when the app falls back to distance.
+
+**Integration on 31 December.** The initial merge preview identified a conflict in RouteMapScreen.kt because main had received a newer Routes design. The resolution kept the styled landmark controls, route summary and Google Maps button from main, while using the interactive map, updated path estimates and single forecast view from the feature branch. The conflict was resolved on the feature branch and the preview was rerun before merging. The reconciled branch passed `:core:testDebugUnitTest`, `:app:testDebugUnitTest` and `:app:assembleDebug`. Its source tree matched the resulting merge on main. The updated map and routes still need an on-device check after integration, including pin placement, tile loading, path labels, forecast fallback and the Google Maps handoff. Record the actual revision, observations, screenshots and any defect fixes in the testing phase.
 
 ## Repository history reference
 
@@ -50,6 +60,10 @@ Baseline inspected after fetching origin: [a0f9b09](https://github.com/farhadzid
 | 2026-12-29 | [d211097](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/d211097) | Added the Routes screen, navigation entry, and Forecast mode | Verified Mobile Developer B entry above |
 | 2026-12-29 | [14a6c8e](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/14a6c8e) | Added the Google Maps walking directions handoff | Verified Mobile Developer B entry above |
 | 2026-12-29 | [5c2cfa2](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/5c2cfa2) | Merged Module 2 into main | Verified Mobile Developer B entry above |
+| 2026-12-30 | [2bb1ad1](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/2bb1ad1) | Added the osmdroid campus map and four pins | See Module 2 development notes |
+| 2026-12-31 | [9926743](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/9926743) | Added six path estimates, removed Demo from Routes, and clarified the forecast card | See Module 2 development notes |
+| 2026-12-31 | [136599c](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/136599c) | Resolved the Routes screen conflict with the newer main UI on the feature branch | Final conflict preview and integrated checks passed |
+| 2026-12-31 | [12dbaf4](https://github.com/farhadzidane123/MADPROJECTJUTA2/commit/12dbaf4) | Merged the interactive campus map and path estimates into main | Merged source tree matches the tested feature branch |
 
 Commit details are available at https://github.com/farhadzidane123/MADPROJECTJUTA2/commits/main/.
 
