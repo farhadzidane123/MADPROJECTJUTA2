@@ -200,11 +200,9 @@ object DailyPlanGenerator {
         }
 
         if (facts.rainWindows.isNotEmpty()) {
-            val rainSummary = facts.rainWindows.joinToString(", ") { window ->
-                "${window.hourTime} (${window.precipitationProbability}%, ${formatDecimal(window.precipitationMm)} mm)"
-            }
+            val rainRanges = formatRainWindowRanges(facts.rainWindows)
             lines.add(
-                "- Rain outlook: Rain expected at $rainSummary (max chance ${facts.maxRainProbability}%). " +
+                "- Rain outlook: Rain expected during $rainRanges (max chance ${facts.maxRainProbability}%). " +
                     "Carry an umbrella and take covered walkways."
             )
         } else {
@@ -431,6 +429,39 @@ object DailyPlanGenerator {
     }
 
     private fun round1(value: Double): Double = (value * 10.0).roundToLong() / 10.0
+
+    private fun formatRainWindowRanges(windows: List<RainWindow>): String {
+        val sorted = windows.sortedBy { parseHourOfDay(it.hourTime) ?: Int.MAX_VALUE }
+        val ranges = mutableListOf<Pair<String, String>>()
+        var start = sorted.first().hourTime
+        var prevHour = parseHourOfDay(start)
+        var end = start
+
+        for (i in 1 until sorted.size) {
+            val current = sorted[i].hourTime
+            val currHour = parseHourOfDay(current)
+            if (prevHour != null && currHour != null && currHour == prevHour + 1) {
+                end = current
+                prevHour = currHour
+            } else {
+                ranges.add(start to end)
+                start = current
+                end = current
+                prevHour = currHour
+            }
+        }
+        ranges.add(start to end)
+
+        val formatted = ranges.map { (s, e) -> if (s == e) s else "$s–$e" }
+        return when (formatted.size) {
+            1 -> formatted.first()
+            2 -> "${formatted[0]} and ${formatted[1]}"
+            else -> formatted.dropLast(1).joinToString(", ") + ", and ${formatted.last()}"
+        }
+    }
+
+    private fun parseHourOfDay(hourTime: String): Int? =
+        hourTime.substringBefore(':').toIntOrNull()
 
     private fun formatDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
 }

@@ -22,7 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.Umbrella
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -323,7 +331,7 @@ fun DailyPlanScreen(
 
                         HorizontalDivider(color = CardBorder)
 
-                        FormattedPlanText(text = plan.text)
+                        PlanCardSections(planText = plan.text, facts = facts)
                     }
                 }
 
@@ -477,6 +485,210 @@ private fun UnderlyingFactsCard(facts: DailyPlanFacts) {
             }
         )
         RainWindowsSection(rainWindows = facts.rainWindows)
+    }
+}
+
+@Composable
+private fun PlanCardSections(
+    planText: String,
+    facts: DailyPlanFacts
+) {
+    val lines = planText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val bulletLines = lines.filter { it.startsWith("- ") || it.startsWith("• ") }
+        .map { it.drop(2).trimStart() }
+
+    // If Gemini returned custom non-bullet prose, fall back to clean formatted text.
+    if (bulletLines.isEmpty()) {
+        FormattedPlanText(text = planText)
+        return
+    }
+
+    var scheduleBody: String? = null
+    var heatBody: String? = null
+    var rainBody: String? = null
+    var umbrellaBody: String? = null
+    var disclaimerBody: String? = null
+    val extraItems = mutableListOf<Pair<String, String>>()
+
+    bulletLines.forEach { item ->
+        val colonIdx = item.indexOf(':')
+        val label = if (colonIdx > 0) item.substring(0, colonIdx).trim() else ""
+        val body = if (colonIdx > 0) item.substring(colonIdx + 1).trim() else item
+
+        when {
+            label.startsWith("Schedule", ignoreCase = true) -> scheduleBody = body
+            label.startsWith("Heat", ignoreCase = true) -> heatBody = body
+            label.startsWith("Rain", ignoreCase = true) -> {
+                val umbrellaPhrase = "Carry an umbrella and take covered walkways."
+                if (body.contains(umbrellaPhrase)) {
+                    rainBody = body.replace(umbrellaPhrase, "").trim()
+                    umbrellaBody = umbrellaPhrase
+                } else {
+                    rainBody = body
+                }
+            }
+            label.startsWith("Disclaimer", ignoreCase = true) -> disclaimerBody = body
+            else -> extraItems.add((label.ifBlank { "Note" }) to body)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        scheduleBody?.let { body ->
+            PlanSubCard(
+                icon = Icons.Outlined.CalendarToday,
+                title = "Schedule",
+                body = body
+            )
+        }
+
+        heatBody?.let { body ->
+            val cleanedBody = body
+                .replace(Regex("^Peak risk is [A-Z_ ]+\\s*\\("), "")
+                .removeSuffix(").")
+                .replaceFirstChar { it.uppercase() }
+                .let { if (it.endsWith(".")) it else "$it." }
+
+            PlanSubCard(
+                icon = Icons.Outlined.Thermostat,
+                title = "Heat Advisory",
+                body = cleanedBody,
+                trailingBadge = {
+                    HeatRiskChip(risk = facts.peakRisk)
+                }
+            )
+        }
+
+        rainBody?.let { body ->
+            PlanSubCard(
+                icon = Icons.Outlined.Cloud,
+                title = "Rain Outlook",
+                body = body
+            )
+        }
+
+        umbrellaBody?.let { body ->
+            PlanSubCard(
+                icon = Icons.Outlined.Umbrella,
+                title = "Umbrella Advice",
+                body = body
+            )
+        }
+
+        extraItems.forEach { (title, body) ->
+            PlanSubCard(
+                icon = Icons.Outlined.WaterDrop,
+                title = title,
+                body = body
+            )
+        }
+
+        disclaimerBody?.let { body ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SegmentedBg, RoundedCornerShape(10.dp))
+                    .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Disclaimer: $body",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanSubCard(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    trailingBadge: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SegmentedBg, RoundedCornerShape(12.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(BannerFill)
+                .border(1.dp, BannerBorder, RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = CyanFocus,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (trailingBadge != null) {
+                    trailingBadge()
+                }
+            }
+            Text(
+                text = body,
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeatRiskChip(risk: com.dailyplannerum.core.HeatRisk) {
+    val (label, bg, fg) = when (risk) {
+        com.dailyplannerum.core.HeatRisk.LOW -> Triple("Peak risk is LOW", Color(0xFFE8F5E9), Color(0xFF1B5E20))
+        com.dailyplannerum.core.HeatRisk.MODERATE -> Triple("Peak risk is MODERATE", Color(0xFFFFD580), Color(0xFF1F2937))
+        com.dailyplannerum.core.HeatRisk.HIGH -> Triple("Peak risk is HIGH", Color(0xFFFFCDD2), Color(0xFFB71C1C))
+        com.dailyplannerum.core.HeatRisk.VERY_HIGH -> Triple("Peak risk is VERY HIGH", Color(0xFF6A1B9A), Color.White)
+    }
+    Box(
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
