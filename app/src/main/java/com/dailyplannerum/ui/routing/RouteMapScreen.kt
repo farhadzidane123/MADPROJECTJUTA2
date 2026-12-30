@@ -4,14 +4,34 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dailyplannerum.core.*
 import com.dailyplannerum.data.OpenMeteoClient
@@ -22,6 +42,17 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
+
+// Local palette tokens matching DailyPlannerUM Deep Navy-Slate theme
+// (Swap these with your Color.kt tokens if named differently)
+private val DeepNavyBg = Color(0xFF0A1624)
+private val CardSurface = Color(0xFF112236)
+private val CardSurfaceElevated = Color(0xFF162B44)
+private val BorderSubtle = Color(0xFF233B57)
+private val CyanAccent = Color(0xFF29B6F6)
+private val CyanGradientEnd = Color(0xFF0288D1)
+private val TextPrimary = Color(0xFFEAF2FA)
+private val TextSecondary = Color(0xFF91A7C0)
 
 @Composable
 fun RouteMapScreen(preferences: UserPreferences) {
@@ -85,53 +116,301 @@ fun RouteMapScreen(preferences: UserPreferences) {
     }
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DeepNavyBg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Campus walking routes", style = MaterialTheme.typography.headlineSmall)
-        Text("Walking distance, rain cover and shade are estimates.")
+        // Header
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Campus walking routes",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            )
+            Text(
+                text = "Walking distance, rain cover and shade are estimates.",
+                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+            )
+        }
+
         RoutingForecast(loading, forecast?.takeIf { currentHour != null }, condition)
-        Text("Walking tolerance: ${preferences.walkingTolerance.name.lowercase()}")
+
         if (start == null || end == null) {
-            Text(if (campusError) "Campus data could not load." else "No campus connections available.")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (campusError) "Campus data could not load." else "No campus connections available.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
         } else {
-            LandmarkPicker("Start", start, graph.landmarks) { startId = it.id }
-            LandmarkPicker("Destination", end, graph.landmarks) { endId = it.id }
-            CampusLandmarkMap()
+            // Walking Tolerance + Start/Destination Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DirectionsWalk,
+                            contentDescription = null,
+                            tint = CyanAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Walking tolerance: ${preferences.walkingTolerance.name.lowercase()}",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                    LandmarkPicker(
+                        label = "Start",
+                        current = start,
+                        landmarks = graph.landmarks,
+                        icon = Icons.Rounded.MyLocation,
+                        highlighted = true
+                    ) { startId = it.id }
+                    LandmarkPicker(
+                        label = "Destination",
+                        current = end,
+                        landmarks = graph.landmarks,
+                        icon = Icons.Rounded.LocationOn,
+                        highlighted = false
+                    ) { endId = it.id }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardSurface,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    CampusLandmarkMap()
+                }
+            }
+
+            // Route Summary Card
             when {
-                start == end -> Text("Start and destination are the same landmark.")
-                result == null -> Text("No connected route between these landmarks.")
+                start == end -> {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Start and destination are the same landmark.",
+                            color = TextSecondary,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+                result == null -> {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No connected route between these landmarks.",
+                            color = TextSecondary,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
                 else -> {
                     val chosen = result.route
                     val names = graph.landmarks.associate { it.id to it.name }
-                    Text(chosen.nodeIds.joinToString(" → ") { names.getValue(it) })
-                    Text("${chosen.distanceM.roundToInt()} m · ${(chosen.coveredShare * 100).roundToInt()}% covered · ${(chosen.shadeLevel * 100).roundToInt()}% shaded")
-                    Text(result.reason)
-                    val pathsById = campus.paths.associateBy { it.id }
-                    val selectedPaths = chosen.edges.mapNotNull { pathsById[it.id] }
-                    val labels = selectedPaths.map { it.label }.filter { it.isNotBlank() }
-                    if (labels.isNotEmpty()) {
-                        Text("Paths in order: ${labels.joinToString(" → ")}")
-                    }
-                    if (selectedPaths.any { it.straightLineEstimate }) {
-                        Text("This route includes a straight-line estimate for the Perdanasiswa shortcut. The walk may be longer.")
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = chosen.nodeIds.joinToString(" → ") { names.getValue(it) },
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+
+                            // Metric Pill Badges
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                MetricChip(
+                                    icon = Icons.Rounded.Straighten,
+                                    text = "${chosen.distanceM.roundToInt()} m",
+                                    accent = false
+                                )
+                                MetricChip(
+                                    icon = Icons.Rounded.Umbrella,
+                                    text = "${(chosen.coveredShare * 100).roundToInt()}% covered",
+                                    accent = true
+                                )
+                                MetricChip(
+                                    icon = Icons.Rounded.Park,
+                                    text = "${(chosen.shadeLevel * 100).roundToInt()}% shaded",
+                                    accent = false
+                                )
+                            }
+
+                            // Reason badge
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CardSurfaceElevated
+                            ) {
+                                Text(
+                                    text = result.reason,
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+
+                            val pathsById = campus.paths.associateBy { it.id }
+                            val selectedPaths = chosen.edges.mapNotNull { pathsById[it.id] }
+                            val labels = selectedPaths.map { it.label }.filter { it.isNotBlank() }
+                            if (labels.isNotEmpty()) {
+                                Text("Paths in order: ${labels.joinToString(" → ")}")
+                            }
+                            if (selectedPaths.any { it.straightLineEstimate }) {
+                                Text("This route includes a straight-line estimate for the Perdanasiswa shortcut. The walk may be longer.")
+                            }
+                        }
                     }
 
+                    // Primary Gradient Button: Open in Google Maps
                     val mapsUri = remember(chosen.nodeIds) { walkingDirectionsUri(chosen.nodeIds) }
-                    OutlinedButton(
-                        enabled = mapsUri != null,
-                        onClick = {
-                            mapsUri?.let { openMaps(context, it) }
-                        }
+                    val buttonEnabled = mapsUri != null
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                brush = if (buttonEnabled) {
+                                    Brush.horizontalGradient(listOf(CyanGradientEnd, CyanAccent))
+                                } else {
+                                    Brush.horizontalGradient(listOf(CardSurface, CardSurface))
+                                }
+                            )
+                            .clickable(enabled = buttonEnabled) {
+                                mapsUri?.let { openMaps(context, it) }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("Open in Google Maps")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Map,
+                                contentDescription = null,
+                                tint = if (buttonEnabled) Color.White else TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Open in Google Maps",
+                                color = if (buttonEnabled) Color.White else TextSecondary,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
                     }
-                    Text(
-                        if (mapsUri == null) "Google Maps directions are unavailable for this itinerary."
-                        else "Google Maps may choose different walkways between these landmarks."
-                    )
+
+                    // Info Banner
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CardSurface,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (mapsUri == null)
+                                    "Google Maps directions are unavailable for this itinerary."
+                                else
+                                    "Google Maps may choose different walkways between these landmarks.",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MetricChip(
+    icon: ImageVector,
+    text: String,
+    accent: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (accent) CyanAccent.copy(alpha = 0.16f) else CardSurfaceElevated,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (accent) CyanAccent.copy(alpha = 0.45f) else BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (accent) CyanAccent else TextSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = text,
+                color = if (accent) CyanAccent else TextPrimary,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -145,7 +424,6 @@ private val mapsPlaces = mapOf(
 )
 
 private fun walkingDirectionsUri(nodeIds: List<NodeId>): Uri? {
-    // Keep within the three-waypoint limit of the mobile browser fallback.
     if (nodeIds.size !in 2..5) return null
     val places = nodeIds.map { mapsPlaces[it] ?: return null }
     return mapsDirectionsBuilder(places.last())
@@ -190,7 +468,13 @@ private fun RoutingForecast(
     forecast: WeatherSnapshot?,
     condition: RouteCondition
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = CardSurface,
+        contentColor = TextPrimary,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Campus forecast", style = MaterialTheme.typography.titleSmall)
             val routingBasis = when {
@@ -222,19 +506,56 @@ private fun LandmarkPicker(
     label: String,
     current: CampusLandmark,
     landmarks: List<CampusLandmark>,
+    icon: ImageVector,
+    highlighted: Boolean,
     onSelect: (CampusLandmark) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("$label: ${current.name}")
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true },
+            shape = RoundedCornerShape(12.dp),
+            color = CardSurfaceElevated,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (highlighted) CyanAccent else BorderSubtle
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (highlighted) CyanAccent else TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "$label: ${current.name}",
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = CardSurfaceElevated
+        ) {
             landmarks.forEach { landmark ->
-                DropdownMenuItem(text = { Text(landmark.name) }, onClick = {
-                    expanded = false
-                    onSelect(landmark)
-                })
+                DropdownMenuItem(
+                    text = { Text(landmark.name, color = TextPrimary) },
+                    onClick = {
+                        expanded = false
+                        onSelect(landmark)
+                    }
+                )
             }
         }
     }

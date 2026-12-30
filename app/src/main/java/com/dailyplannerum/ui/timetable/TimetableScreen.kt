@@ -64,10 +64,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.dailyplannerum.core.ClassEntry
 import com.dailyplannerum.core.TimetableCsvParser
 import com.dailyplannerum.core.TimetableParseError
 import com.dailyplannerum.core.TimetableValidator
+import com.dailyplannerum.data.firestore.FirestoreRepository
 import com.dailyplannerum.ui.components.MockDataBadge
 import com.dailyplannerum.ui.theme.BannerBorder
 import com.dailyplannerum.ui.theme.BannerFill
@@ -82,10 +84,12 @@ import com.dailyplannerum.ui.theme.NavyBg
 import com.dailyplannerum.ui.theme.SegmentedBg
 import com.dailyplannerum.ui.theme.TextPrimary
 import com.dailyplannerum.ui.theme.TextSecondary
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 private val DAYS_OF_WEEK = listOf(
     "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
@@ -108,13 +112,47 @@ data class TimetableUiState(
 )
 
 /**
- * ViewModel for M1-FR2 timetable management (manual entry + CSV import).
- * Keeps logic out of composables; wire persistence to UserRepository once backend PR lands.
+ * ViewModel for M1-FR2 timetable management.
+ * Supports manual entry, CSV import, Firestore persistence when signed in,
+ * and local in-memory fallback when unauthenticated.
  */
-class TimetableViewModel : ViewModel() {
+class TimetableViewModel(
+    private val firestoreRepository: FirestoreRepository = FirestoreRepository()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TimetableUiState())
     val uiState: StateFlow<TimetableUiState> = _uiState.asStateFlow()
+
+    private var userId: String? = null
+
+    fun setUserId(uid: String) {
+        if (uid.isBlank() || userId == uid) return
+        userId = uid
+        loadTimetable()
+    }
+
+    private fun loadTimetable() {
+        val uid = userId ?: return
+
+        viewModelScope.launch {
+            try {
+                val records = firestoreRepository.getTimetableRecords(uid)
+                _uiState.update {
+                    it.copy(
+                        entries = records.map { record -> record.entry },
+                        isUsingMockData = false,
+                        statusMessage = "Timetable loaded from cloud."
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Unable to load timetable: ${e.localizedMessage}"
+                    )
+                }
+            }
+        }
+    }
 
     fun onDayChange(value: String) = _uiState.update { it.copy(dayOfWeek = value, formErrors = emptyList()) }
     fun onStartTimeChange(value: String) = _uiState.update { it.copy(startTime = value, formErrors = emptyList()) }
@@ -144,42 +182,110 @@ class TimetableViewModel : ViewModel() {
             return
         }
 
-        // TODO: Save to Firestore via UserRepository once backend PR is merged.
-        _uiState.update {
-            it.copy(
-                entries = it.entries + candidate,
-                courseCode = "",
-                title = "",
-                locationNodeId = "",
-                isOutdoor = false,
-                formErrors = emptyList(),
-                statusMessage = "Added ${candidate.courseCode} (${candidate.dayOfWeek} ${candidate.startTime}-${candidate.endTime})."
-            )
+        val uid = userId
+        if (uid == null) {
+            _uiState.update {
+                it.copy(
+                    entries = it.entries + candidate,
+                    courseCode = "",
+                    title = "",
+                    locationNodeId = "",
+                    isOutdoor = false,
+                    formErrors = emptyList(),
+                    statusMessage = "Added ${candidate.courseCode} locally (sign in to sync to cloud)."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val entryId = UUID.randomUUID().toString()
+                firestoreRepository.saveTimetableEntry(
+                    userId = uid,
+                    entryId = entryId,
+                    entry = candidate
+                )
+
+                _uiState.update {
+                    it.copy(
+                        entries = it.entries + candidate,
+                        courseCode = "",
+                        title = "",
+                        locationNodeId = "",
+                        isOutdoor = false,
+                        formErrors = emptyList(),
+                        statusMessage = "Added ${candidate.courseCode} successfully."
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Unable to save class: ${e.localizedMessage}"
+                    )
+                }
+            }
         }
     }
 
     fun removeEntry(entry: ClassEntry) {
-        _uiState.update {
-            it.copy(
-                entries = it.entries - entry,
-                statusMessage = "Removed ${entry.courseCode}."
-            )
+        val uid = userId
+        if (uid == null) {
+            _uiState.update {
+                it.copy(
+                    entries = it.entries.filterNot { existing -> existing == entry },
+                    statusMessage = "Removed ${entry.courseCode} locally."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val records = firestoreRepository.getTimetableRecords(uid)
+                val matchingRecord = records.firstOrNull { it.entry == entry }
+
+                if (matchingRecord != null) {
+                    firestoreRepository.deleteTimetableEntry(
+                        userId = uid,
+                        entryId = matchingRecord.id
+                    )
+                }
+
+                _uiState.update {
+                    it.copy(
+                        entries = it.entries.filterNot { existing -> existing == entry },
+                        statusMessage = if (matchingRecord != null) {
+                            "Removed ${entry.courseCode}."
+                        } else {
+                            "Removed ${entry.courseCode} (local entry)."
+                        }
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Unable to delete class: ${e.localizedMessage}"
+                    )
+                }
+            }
         }
     }
 
+    // Import CSV (currently local only)
     fun importCsvText(csv: String, isMock: Boolean = false) {
         val result = TimetableCsvParser.parseCsv(csv)
-        // TODO: Persist imported entries via UserRepository once backend PR is merged.
         _uiState.update {
             it.copy(
                 entries = if (result.entries.isNotEmpty()) result.entries else it.entries,
                 parseErrors = result.errors,
                 isUsingMockData = if (result.entries.isNotEmpty()) isMock else it.isUsingMockData,
-                statusMessage = "Imported ${result.entries.size} class(es) with ${result.errors.size} error(s)."
+                statusMessage = "Imported ${result.entries.size} class(es) with ${result.errors.size} error(s). CSV entries are currently local only."
             )
         }
     }
 
+    // Load bundled sample CSV
     fun loadSampleCsvFromAssets(context: Context) {
         val csv = runCatching {
             context.assets.open("sample_timetable.csv").bufferedReader().use { it.readText() }
@@ -675,7 +781,7 @@ fun TimetableScreen(
                             )
                             Text(
                                 text = "${entry.dayOfWeek} ${entry.startTime}–${entry.endTime} • ${entry.locationNodeId}" +
-                                        if (entry.isOutdoor) " • Outdoor" else "",
+                                    if (entry.isOutdoor) " • Outdoor" else "",
                                 color = if (entry.isOutdoor) HeatAmber else TextSecondary,
                                 fontSize = 12.sp
                             )

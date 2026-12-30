@@ -3,14 +3,39 @@ package com.dailyplannerum.ui.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,76 +47,198 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import com.dailyplannerum.ui.theme.*
+import androidx.lifecycle.viewModelScope
+import com.dailyplannerum.core.TimetableValidator
+import com.dailyplannerum.core.UserPreferences
+import com.dailyplannerum.data.auth.AuthRepository
+import com.dailyplannerum.data.auth.AuthResult
+import com.dailyplannerum.data.firestore.FirestoreRepository
+import com.dailyplannerum.ui.theme.BannerBorder
+import com.dailyplannerum.ui.theme.BannerFill
+import com.dailyplannerum.ui.theme.BlueGradientStart
+import com.dailyplannerum.ui.theme.CardBorder
+import com.dailyplannerum.ui.theme.CardSurface
+import com.dailyplannerum.ui.theme.CyanFocus
+import com.dailyplannerum.ui.theme.CyanGradientEnd
+import com.dailyplannerum.ui.theme.HeatRed
+import com.dailyplannerum.ui.theme.NavyBg
+import com.dailyplannerum.ui.theme.SegmentedActive
+import com.dailyplannerum.ui.theme.SegmentedBg
+import com.dailyplannerum.ui.theme.TextPrimary
+import com.dailyplannerum.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class AuthMode(val label: String) {
+    LOGIN("Sign In"),
+    SIGN_UP("Sign Up"),
+    RESET_PASSWORD("Reset Password")
+}
 
 data class AuthUiState(
-    val email: String = "24002053@siswa.um.edu.my",
+    val mode: AuthMode = AuthMode.LOGIN,
+    val email: String = "",
     val password: String = "",
-    val statusMessage: String = "Email validated: 24002053@siswa.um.edu.my (syncing with AuthRepository...)"
+    val confirmPassword: String = "",
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val infoMessage: String? = null
 )
 
-class AuthViewModel : ViewModel() {
+/**
+ * ViewModel for M1-FR1 authentication and Firestore profile creation.
+ */
+class AuthViewModel(
+    private val authRepository: AuthRepository = AuthRepository(),
+    private val firestoreRepository: FirestoreRepository = FirestoreRepository()
+) : ViewModel() {
+
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    fun onEmailChange(newEmail: String) {
-        val status = if (newEmail.endsWith("@siswa.um.edu.my") || newEmail.endsWith("@um.edu.my")) {
-            "Email validated: $newEmail (syncing with AuthRepository...)"
-        } else {
-            ""
+    fun setMode(mode: AuthMode) {
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                errorMessage = null,
+                infoMessage = null
+            )
         }
-        _uiState.update { it.copy(email = newEmail, statusMessage = status) }
     }
 
-    fun onPasswordChange(newPassword: String) {
-        _uiState.update { it.copy(password = newPassword) }
+    fun onEmailChange(value: String) {
+        _uiState.update {
+            it.copy(email = value, errorMessage = null, infoMessage = null)
+        }
     }
 
-    fun onForgotPassword() {
-        _uiState.update { it.copy(statusMessage = "Password reset link queued for ${it.email}") }
+    fun onPasswordChange(value: String) {
+        _uiState.update {
+            it.copy(password = value, errorMessage = null, infoMessage = null)
+        }
+    }
+
+    fun onConfirmPasswordChange(value: String) {
+        _uiState.update {
+            it.copy(
+                confirmPassword = value,
+                errorMessage = null,
+                infoMessage = null
+            )
+        }
+    }
+
+    fun submit(onAuthenticated: (String) -> Unit = {}) {
+        val state = _uiState.value
+        val trimmedEmail = state.email.trim()
+
+        if (!TimetableValidator.isValidUmEmail(trimmedEmail)) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "Please use a valid UM email (@siswa.um.edu.my or @um.edu.my)."
+                )
+            }
+            return
+        }
+
+        if (state.mode != AuthMode.RESET_PASSWORD && state.password.length < 6) {
+            _uiState.update {
+                it.copy(errorMessage = "Password must be at least 6 characters.")
+            }
+            return
+        }
+
+        if (state.mode == AuthMode.SIGN_UP && state.password != state.confirmPassword) {
+            _uiState.update {
+                it.copy(errorMessage = "Passwords do not match.")
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+        }
+
+        viewModelScope.launch {
+            val result = when (state.mode) {
+                AuthMode.SIGN_UP -> authRepository.signUp(trimmedEmail, state.password)
+                AuthMode.LOGIN -> authRepository.signIn(trimmedEmail, state.password)
+                AuthMode.RESET_PASSWORD -> authRepository.resetPassword(trimmedEmail)
+            }
+
+            when (result) {
+                is AuthResult.Success -> {
+                    var profileSaved = true
+
+                    if (state.mode == AuthMode.SIGN_UP) {
+                        try {
+                            firestoreRepository.saveUserPreferences(
+                                userId = result.uid,
+                                email = trimmedEmail,
+                                preferences = UserPreferences()
+                            )
+                        } catch (_: Exception) {
+                            profileSaved = false
+                        }
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            infoMessage = when {
+                                state.mode == AuthMode.RESET_PASSWORD ->
+                                    "Password reset email sent."
+                                state.mode == AuthMode.SIGN_UP && !profileSaved ->
+                                    "Account created, but preferences could not be saved. Please try again."
+                                else ->
+                                    "Authentication successful."
+                            }
+                        )
+                    }
+
+                    if (state.mode != AuthMode.RESET_PASSWORD) {
+                        onAuthenticated(result.uid)
+                    }
+                }
+
+                is AuthResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.message
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
+/**
+ * M1-FR1: Account sign-in, sign-up, and password reset screen in the navy-slate cyan theme.
+ */
 @Composable
 fun AuthScreen(
-    viewModel: AuthViewModel,
-    onAuthenticated: () -> Unit
+    modifier: Modifier = Modifier,
+    viewModel: AuthViewModel = remember { AuthViewModel() },
+    onAuthenticated: (String) -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-
-    AuthScreenUI(
-        email = uiState.email,
-        onEmailChange = viewModel::onEmailChange,
-        password = uiState.password,
-        onPasswordChange = viewModel::onPasswordChange,
-        statusMessage = uiState.statusMessage,
-        onSignInClick = { onAuthenticated() },
-        onForgotClick = { viewModel.onForgotPassword() }
-    )
-}
-
-@Composable
-fun AuthScreenUI(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    statusMessage: String,
-    onSignInClick: () -> Unit,
-    onForgotClick: () -> Unit = {}
-) {
-    var selectedMode by remember { mutableIntStateOf(0) } // 0 = Sign In, 1 = Sign Up, 2 = Reset Password
+    val state by viewModel.uiState.collectAsState()
     var passwordVisible by remember { mutableStateOf(false) }
-    val modes = listOf("Sign In", "Sign Up", "Reset Password")
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(NavyBg)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -120,19 +267,19 @@ fun AuthScreenUI(
                 .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
                 .padding(4.dp)
         ) {
-            modes.forEachIndexed { index, title ->
-                val selected = selectedMode == index
+            AuthMode.entries.forEach { mode ->
+                val selected = state.mode == mode
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (selected) SegmentedActive else Color.Transparent)
-                        .clickable { selectedMode = index }
+                        .clickable(enabled = !state.isLoading) { viewModel.setMode(mode) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = title,
+                        text = mode.label,
                         color = if (selected) TextPrimary else TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -142,7 +289,7 @@ fun AuthScreenUI(
             }
         }
 
-        // Main Sign-In Card
+        // Main Auth Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,7 +311,7 @@ fun AuthScreenUI(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = modes[selectedMode],
+                    text = state.mode.label,
                     color = TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold
@@ -173,30 +320,25 @@ fun AuthScreenUI(
 
             // UM Email Input
             OutlinedTextField(
-                value = email,
-                onValueChange = onEmailChange,
+                value = state.email,
+                onValueChange = viewModel::onEmailChange,
                 label = { Text("UM Email") },
+                placeholder = { Text("student@siswa.um.edu.my", color = TextSecondary.copy(alpha = 0.6f)) },
                 leadingIcon = {
                     Icon(Icons.Outlined.Email, contentDescription = null, tint = CyanFocus)
                 },
                 singleLine = true,
+                enabled = !state.isLoading,
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CyanFocus,
-                    unfocusedBorderColor = CardBorder,
-                    focusedLabelColor = CyanFocus,
-                    unfocusedLabelColor = TextSecondary,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
+                colors = authFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 
             // Password Input
-            if (selectedMode != 2) {
+            if (state.mode != AuthMode.RESET_PASSWORD) {
                 OutlinedTextField(
-                    value = password,
-                    onValueChange = onPasswordChange,
+                    value = state.password,
+                    onValueChange = viewModel::onPasswordChange,
                     label = { Text("Password") },
                     leadingIcon = {
                         Icon(Icons.Outlined.Lock, contentDescription = null, tint = TextSecondary)
@@ -209,21 +351,66 @@ fun AuthScreenUI(
                     },
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
+                    enabled = !state.isLoading,
                     shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyanFocus,
-                        unfocusedBorderColor = CardBorder,
-                        focusedLabelColor = CyanFocus,
-                        unfocusedLabelColor = TextSecondary,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
+                    colors = authFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            // Validation Status Banner
-            if (statusMessage.isNotBlank()) {
+            // Confirm Password Input (Sign Up mode)
+            if (state.mode == AuthMode.SIGN_UP) {
+                OutlinedTextField(
+                    value = state.confirmPassword,
+                    onValueChange = viewModel::onConfirmPasswordChange,
+                    label = { Text("Confirm Password") },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = TextSecondary)
+                    },
+                    trailingIcon = {
+                        val icon = if (confirmPasswordVisible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff
+                        IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                            Icon(icon, contentDescription = "Toggle confirm password", tint = TextSecondary)
+                        }
+                    },
+                    visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    enabled = !state.isLoading,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = authFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Error Banner
+            state.errorMessage?.let { error ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(HeatRed.copy(alpha = 0.12f))
+                        .border(1.dp, HeatRed.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = HeatRed,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = error,
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+
+            // Info / Success Banner
+            state.infoMessage?.let { info ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -241,7 +428,7 @@ fun AuthScreenUI(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = statusMessage,
+                        text = info,
                         color = TextPrimary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -250,46 +437,77 @@ fun AuthScreenUI(
             }
 
             // Blue-to-Cyan Gradient Primary Button
+            val actionLabel = when (state.mode) {
+                AuthMode.LOGIN -> "Sign In"
+                AuthMode.SIGN_UP -> "Create Account"
+                AuthMode.RESET_PASSWORD -> "Send Reset Email"
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Brush.horizontalGradient(listOf(BlueGradientStart, CyanGradientEnd)))
-                    .clickable { onSignInClick() },
+                    .clickable(enabled = !state.isLoading) { viewModel.submit(onAuthenticated) },
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Login,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = modes[selectedMode],
+                if (state.isLoading) {
+                    CircularProgressIndicator(
                         color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp
                     )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = actionLabel,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
             // Footer Links
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "Forgot Password?  ·  Help & Support",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { onForgotClick() }
-                )
+            if (state.mode != AuthMode.RESET_PASSWORD) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Forgot Password?  ·  Help & Support",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickable(enabled = !state.isLoading) {
+                            viewModel.setMode(AuthMode.RESET_PASSWORD)
+                        }
+                    )
+                }
             }
         }
     }
 }
+
+@Composable
+private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = CyanFocus,
+    unfocusedBorderColor = CardBorder,
+    disabledBorderColor = CardBorder.copy(alpha = 0.5f),
+    focusedLabelColor = CyanFocus,
+    unfocusedLabelColor = TextSecondary,
+    disabledLabelColor = TextSecondary.copy(alpha = 0.5f),
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    disabledTextColor = TextPrimary.copy(alpha = 0.7f)
+)

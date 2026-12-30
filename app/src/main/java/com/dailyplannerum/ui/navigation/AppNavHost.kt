@@ -168,7 +168,10 @@ fun DailyPlannerApp(
             composable(AppDestination.AUTH.route) {
                 AuthScreen(
                     viewModel = authViewModel,
-                    onAuthenticated = {
+                    onAuthenticated = { uid ->
+                        // Pass authenticated user ID to timetable ViewModel
+                        timetableViewModel.setUserId(uid)
+
                         navController.navigate(AppDestination.TIMETABLE.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
