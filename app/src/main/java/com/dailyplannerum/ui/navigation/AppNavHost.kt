@@ -50,6 +50,7 @@ import com.dailyplannerum.ui.alerts.DailyPlanScreen
 import com.dailyplannerum.ui.alerts.NotificationSettingsScreen
 import com.dailyplannerum.ui.auth.AuthScreen
 import com.dailyplannerum.ui.auth.AuthViewModel
+import com.dailyplannerum.ui.commute.CommutePlannerScreen
 import com.dailyplannerum.ui.heat.HeatGuideScreen
 import com.dailyplannerum.ui.profile.PreferencesScreen
 import com.dailyplannerum.ui.profile.PreferencesViewModel
@@ -73,7 +74,8 @@ enum class AppDestination(
     DAILY_PLAN(route = "daily_plan", label = "AI Plan", showInBottomBar = true),
     PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true),
     NOTIFICATION_SETTINGS(route = "notification_settings", label = "Alerts", showInBottomBar = false),
-    ADMIN(route = "admin", label = "Admin", showInBottomBar = false)
+    ADMIN(route = "admin", label = "Admin", showInBottomBar = false),
+    COMMUTE(route = "commute", label = "Commute", showInBottomBar = false)
 }
 
 /**
@@ -207,7 +209,20 @@ fun DailyPlannerApp(
             }
 
             composable(AppDestination.ROUTES.route) {
-                RouteMapScreen(preferences = preferencesState.preferences)
+                RouteMapScreen(
+                    preferences = preferencesState.preferences,
+                    onOpenCommutePlanner = {
+                        navController.navigate(AppDestination.COMMUTE.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable(AppDestination.COMMUTE.route) {
+                CommutePlannerScreen(
+                    onBack = { navController.popBackStack() }
+                )
             }
 
             composable(AppDestination.DAILY_PLAN.route) {
@@ -312,7 +327,8 @@ private fun NavTabIcon(destination: AppDestination) {
                     )
                 }
             }
-            AppDestination.ROUTES -> {
+            AppDestination.ROUTES,
+            AppDestination.COMMUTE -> {
                 val start = Offset(size.width * 0.2f, size.height * 0.8f)
                 val end = Offset(size.width * 0.8f, size.height * 0.2f)
                 drawLine(color, start, end, strokeWidth = stroke.width)

@@ -55,7 +55,10 @@ private val TextPrimary = Color(0xFFEAF2FA)
 private val TextSecondary = Color(0xFF91A7C0)
 
 @Composable
-fun RouteMapScreen(preferences: UserPreferences) {
+fun RouteMapScreen(
+    preferences: UserPreferences,
+    onOpenCommutePlanner: () -> Unit = {}
+) {
     val context = LocalContext.current.applicationContext
     val campus by CampusDataRepository.data.collectAsState()
     var campusError by remember { mutableStateOf(false) }
@@ -124,18 +127,41 @@ fun RouteMapScreen(preferences: UserPreferences) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Campus walking routes",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Campus walking routes",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
                 )
-            )
-            Text(
-                text = "Walking distance, rain cover and shade are estimates.",
-                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-            )
+                Text(
+                    text = "Walking distance, rain cover and shade are estimates.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onOpenCommutePlanner,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CyanAccent),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Commute",
+                    color = CyanAccent,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
 
         RoutingForecast(loading, forecast?.takeIf { currentHour != null }, condition)
