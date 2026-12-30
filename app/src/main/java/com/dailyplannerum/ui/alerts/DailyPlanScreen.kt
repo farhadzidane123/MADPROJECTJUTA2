@@ -1,0 +1,529 @@
+package com.dailyplannerum.ui.alerts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dailyplannerum.core.ClassEntry
+import com.dailyplannerum.core.DailyPlanFacts
+import com.dailyplannerum.core.DailyPlanGenerator
+import com.dailyplannerum.core.HeatSensitivity
+import com.dailyplannerum.core.PlanSource
+import com.dailyplannerum.core.RefillPoint
+import com.dailyplannerum.core.TimetableValidator
+import com.dailyplannerum.core.WeatherSnapshot
+import com.dailyplannerum.data.OpenMeteoClient
+import com.dailyplannerum.data.ai.DailyPlanResult
+import com.dailyplannerum.data.ai.FirebaseGeminiPlanClient
+import com.dailyplannerum.data.campus.CampusDataRepository
+import com.dailyplannerum.ui.components.LastUpdatedLabel
+import com.dailyplannerum.ui.components.MockDataBadge
+import com.dailyplannerum.ui.components.RiskBadge
+import com.dailyplannerum.ui.heat.DEFAULT_UM_REFILL_POINTS
+import com.dailyplannerum.ui.theme.BannerBorder
+import com.dailyplannerum.ui.theme.BannerFill
+import com.dailyplannerum.ui.theme.CardBorder
+import com.dailyplannerum.ui.theme.CardSurface
+import com.dailyplannerum.ui.theme.CyanFocus
+import com.dailyplannerum.ui.theme.NavyBg
+import com.dailyplannerum.ui.theme.SafeGreen
+import com.dailyplannerum.ui.theme.SafeGreenBg
+import com.dailyplannerum.ui.theme.SafeGreenBorder
+import com.dailyplannerum.ui.theme.SegmentedBg
+import com.dailyplannerum.ui.theme.TextPrimary
+import com.dailyplannerum.ui.theme.TextSecondary
+import com.dailyplannerum.ui.theme.WaterBlue
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Module 4 screen: AI Daily Plan paired with underlying numbers, provenance badges,
+ * non-medical disclaimer, and navigation to local notification settings (M4-FR2).
+ */
+@Composable
+fun DailyPlanScreen(
+    modifier: Modifier = Modifier,
+    classes: List<ClassEntry> = emptyList(),
+    heatSensitivity: HeatSensitivity = HeatSensitivity.NORMAL,
+    fallbackRefillPoints: List<RefillPoint> = DEFAULT_UM_REFILL_POINTS,
+    onOpenAlertSettings: ((DailyPlanFacts?) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val weatherClient = remember(context) { OpenMeteoClient(context) }
+    val geminiClient = remember(context) { FirebaseGeminiPlanClient(context) }
+
+    LaunchedEffect(context) {
+        kotlin.runCatching { CampusDataRepository.ensureLoaded(context) }
+    }
+    val campusData by CampusDataRepository.data.collectAsState()
+    val effectiveRefills = campusData.refillPoints.ifEmpty { fallbackRefillPoints }
+
+    var selectedDay by remember { mutableStateOf<String?>(todayDayName()) }
+    var snapshot by remember { mutableStateOf<WeatherSnapshot?>(null) }
+    var planResult by remember { mutableStateOf<DailyPlanResult?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var refreshCount by remember { mutableIntStateOf(0) }
+    var showInlineAlertSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshCount, selectedDay, classes, heatSensitivity, effectiveRefills) {
+        isLoading = true
+        val fetched = snapshot?.takeIf { refreshCount == 0 } ?: weatherClient.fetchUmWeather().also {
+            snapshot = it
+        }
+        val facts = DailyPlanGenerator.buildFacts(
+            dayOfWeek = selectedDay,
+            classes = classes,
+            hourlyWeather = fetched.hourly,
+            refillPoints = effectiveRefills,
+            heatSensitivity = heatSensitivity
+        )
+        planResult = geminiClient.generateDailyPlan(facts)
+        isLoading = false
+    }
+
+    if (showInlineAlertSettings && onOpenAlertSettings == null) {
+        NotificationSettingsScreen(
+            modifier = modifier,
+            currentFacts = planResult?.plan?.facts,
+            onBackToPlan = { showInlineAlertSettings = false }
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(NavyBg),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "AI Daily Plan",
+                        color = TextPrimary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Plain-English schedule, heat & rain guidance grounded in verified numbers.",
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (onOpenAlertSettings != null) {
+                                onOpenAlertSettings(planResult?.plan?.facts)
+                            } else {
+                                showInlineAlertSettings = true
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Alert Settings",
+                            tint = CyanFocus,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Alerts", color = CyanFocus, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            snapshot = null
+                            refreshCount += 1
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh plan",
+                            tint = CyanFocus,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Day-of-week filter strip
+        item {
+            val dayOptions: List<Pair<String?, String>> = listOf(null to "All Days") +
+                TimetableValidator.VALID_DAYS.map { it to it.take(3) }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                dayOptions.forEach { (dayKey, chipLabel) ->
+                    val isSelected = selectedDay == dayKey
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) CyanFocus else SegmentedBg)
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) CyanFocus else CardBorder,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable { selectedDay = dayKey }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            color = if (isSelected) NavyBg else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // Provenance & Reliability NFR header
+        snapshot?.let { snap ->
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CardSurface, RoundedCornerShape(12.dp))
+                        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LastUpdatedLabel(
+                        lastUpdatedText = formatTimestamp(snap.fetchedAtEpochMs),
+                        source = snap.source
+                    )
+                    if (snap.isSampleData || snap.source != OpenMeteoClient.SOURCE_LIVE) {
+                        MockDataBadge(
+                            label = if (snap.isSampleData) {
+                                "Sample Fallback Weather (sample_weather.json)"
+                            } else {
+                                "Cached Offline Weather Snapshot"
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isLoading) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(color = CyanFocus)
+                        Text(
+                            text = "Preparing verified daily plan...",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        } else {
+            val currentResult = planResult
+            if (currentResult != null) {
+                val plan = currentResult.plan
+                val facts = plan.facts
+
+                // AI Summary Card
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CardSurface, RoundedCornerShape(14.dp))
+                            .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Daily Plan (${facts.dayLabel})",
+                                color = TextPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            SourceProvenancePill(source = plan.source)
+                        }
+
+                        Text(
+                            text = currentResult.statusNote,
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+
+                        HorizontalDivider(color = CardBorder)
+
+                        Text(
+                            text = plan.text,
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp
+                        )
+                    }
+                }
+
+                // Underlying Numbers & Verified Facts Panel (mandatory AI guardrail)
+                item {
+                    UnderlyingFactsCard(facts = facts)
+                }
+
+                // Non-medical disclaimer
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BannerFill, RoundedCornerShape(12.dp))
+                            .border(1.dp, BannerBorder, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Safety & Privacy Notice",
+                            color = CyanFocus,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Heat and hydration guidance is general campus planning information, not medical advice. " +
+                                "No personal identifiers (name, email, student ID, or GPS trail) are sent to Gemini.",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceProvenancePill(source: PlanSource) {
+    val isGemini = source == PlanSource.GEMINI_AI
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (isGemini) SafeGreenBg else SegmentedBg,
+        modifier = Modifier.border(
+            1.dp,
+            if (isGemini) SafeGreenBorder else CardBorder,
+            RoundedCornerShape(8.dp)
+        )
+    ) {
+        Text(
+            text = if (isGemini) "Gemini AI (Verified)" else "Template Fallback",
+            color = if (isGemini) SafeGreen else CyanFocus,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun UnderlyingFactsCard(facts: DailyPlanFacts) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CardSurface, RoundedCornerShape(14.dp))
+            .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Underlying Verified Numbers",
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            RiskBadge(risk = facts.peakRisk)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            FactMetricItem(
+                label = "Peak Temp",
+                value = facts.peakTempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "N/A"
+            )
+            FactMetricItem(
+                label = "Peak Heat Index",
+                value = facts.peakHeatIndexC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "N/A"
+            )
+            FactMetricItem(
+                label = "Max Rain",
+                value = "${facts.maxRainProbability}%"
+            )
+            FactMetricItem(
+                label = "Classes",
+                value = "${facts.classes.size}"
+            )
+        }
+
+        HorizontalDivider(color = CardBorder)
+
+        FactDetailRow(
+            title = "Heat Sensitivity",
+            detail = facts.heatSensitivity.name
+        )
+        FactDetailRow(
+            title = "Scheduled Classes",
+            detail = if (facts.classes.isEmpty()) {
+                "None"
+            } else {
+                facts.classes.joinToString("; ") {
+                    "${it.courseCode} ${it.startTime}–${it.endTime} (${it.locationNodeId}${if (it.isOutdoor) ", outdoor" else ""})"
+                }
+            }
+        )
+        FactDetailRow(
+            title = "Outdoor Exposure Windows",
+            detail = if (facts.outdoorWindows.isEmpty()) {
+                "None"
+            } else {
+                facts.outdoorWindows.joinToString("; ") {
+                    "${it.startTime}–${it.endTime} (peak HI ${it.peakHeatIndexC ?: "N/A"}°C)"
+                }
+            }
+        )
+        FactDetailRow(
+            title = "Hydration Reminders",
+            detail = if (facts.hydrationReminders.isEmpty()) {
+                "None triggered"
+            } else {
+                facts.hydrationReminders.joinToString("; ") {
+                    "By ${it.remindAtTime}${it.suggestedRefillPoint?.let { rp -> " @ ${rp.name}" } ?: ""}"
+                }
+            }
+        )
+        FactDetailRow(
+            title = "High-Heat Hours",
+            detail = if (facts.highHeatHours.isEmpty()) {
+                "None"
+            } else {
+                facts.highHeatHours.joinToString(", ") {
+                    "${it.hourTime} (${String.format(Locale.US, "%.1f°C", it.heatIndexC)})"
+                }
+            }
+        )
+        FactDetailRow(
+            title = "Rain Windows",
+            detail = if (facts.rainWindows.isEmpty()) {
+                "None (>= ${DailyPlanGenerator.RAIN_PROBABILITY_THRESHOLD}% or >= ${DailyPlanGenerator.RAIN_MM_THRESHOLD} mm)"
+            } else {
+                facts.rainWindows.joinToString(", ") {
+                    "${it.hourTime} (${it.precipitationProbability}%, ${String.format(Locale.US, "%.1f", it.precipitationMm)} mm)"
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FactMetricItem(
+    label: String,
+    value: String
+) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text(text = label, color = TextSecondary, fontSize = 11.sp)
+        Text(text = value, color = WaterBlue, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun FactDetailRow(
+    title: String,
+    detail: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = title, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(text = detail, color = TextPrimary, fontSize = 13.sp)
+    }
+}
+
+private fun todayDayName(): String {
+    return when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> "Monday"
+        Calendar.TUESDAY -> "Tuesday"
+        Calendar.WEDNESDAY -> "Wednesday"
+        Calendar.THURSDAY -> "Thursday"
+        Calendar.FRIDAY -> "Friday"
+        Calendar.SATURDAY -> "Saturday"
+        else -> "Sunday"
+    }
+}
+
+private fun formatTimestamp(epochMs: Long): String {
+    val formatter = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault())
+    return formatter.format(Date(epochMs))
+}
