@@ -45,6 +45,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dailyplannerum.core.DailyPlanFacts
+import com.dailyplannerum.ui.admin.AdminScreen
 import com.dailyplannerum.ui.alerts.DailyPlanScreen
 import com.dailyplannerum.ui.alerts.NotificationSettingsScreen
 import com.dailyplannerum.ui.auth.AuthScreen
@@ -71,7 +72,8 @@ enum class AppDestination(
     ROUTES(route = "routes", label = "Routes", showInBottomBar = true),
     DAILY_PLAN(route = "daily_plan", label = "AI Plan", showInBottomBar = true),
     PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true),
-    NOTIFICATION_SETTINGS(route = "notification_settings", label = "Alerts", showInBottomBar = false)
+    NOTIFICATION_SETTINGS(route = "notification_settings", label = "Alerts", showInBottomBar = false),
+    ADMIN(route = "admin", label = "Admin", showInBottomBar = false)
 }
 
 /**
@@ -230,7 +232,18 @@ fun DailyPlannerApp(
 
             composable(AppDestination.PREFERENCES.route) {
                 PreferencesScreen(
-                    viewModel = preferencesViewModel
+                    viewModel = preferencesViewModel,
+                    onOpenAdmin = {
+                        navController.navigate(AppDestination.ADMIN.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable(AppDestination.ADMIN.route) {
+                AdminScreen(
+                    onBack = { navController.popBackStack() }
                 )
             }
         }
@@ -326,7 +339,8 @@ private fun NavTabIcon(destination: AppDestination) {
                 }
             }
 
-            AppDestination.PREFERENCES -> {
+            AppDestination.PREFERENCES,
+            AppDestination.ADMIN -> {
                 val ys = listOf(0.25f, 0.5f, 0.75f)
                 val knobXs = listOf(0.35f, 0.68f, 0.45f)
                 ys.forEachIndexed { index, yRatio ->

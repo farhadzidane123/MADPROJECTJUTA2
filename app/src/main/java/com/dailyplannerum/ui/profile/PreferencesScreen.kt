@@ -115,7 +115,8 @@ class PreferencesViewModel : ViewModel() {
 fun PreferencesScreen(
     modifier: Modifier = Modifier,
     viewModel: PreferencesViewModel = remember { PreferencesViewModel() },
-    onSaved: (UserPreferences) -> Unit = {}
+    onSaved: (UserPreferences) -> Unit = {},
+    onOpenAdmin: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val prefs = state.preferences
@@ -336,6 +337,25 @@ fun PreferencesScreen(
                     fontWeight = FontWeight.SemiBold
                 )
             }
+        }
+
+        // Campus Data Admin (M5) Entry Point
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(CardSurface)
+                .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                .clickable { onOpenAdmin() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Campus Data Admin (M5)",
+                color = CyanFocus,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

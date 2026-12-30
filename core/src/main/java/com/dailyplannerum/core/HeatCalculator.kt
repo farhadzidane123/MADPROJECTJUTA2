@@ -54,8 +54,9 @@ data class HeatThresholds(val bands: List<HeatBand>, val source: String) {
                 HeatBand(39.0, HeatRisk.MODERATE),
                 HeatBand(51.0, HeatRisk.HIGH)
             ),
-            // TODO: replace with cited MetMalaysia / WHO guidance before the report
-            source = "PLACEHOLDER thresholds"
+            // Cited NOAA/NWS Heat Index bands (Rothfusz, 1990).
+            // Kept separate from MetMalaysia's 3-day daily-max heatwave alert levels.
+            source = "NOAA/NWS Heat Index bands (Rothfusz, 1990): <32°C Low, 32–39°C Moderate, 39–51°C High, ≥51°C Very High"
         )
     }
 }
