@@ -329,6 +329,13 @@ fun DailyPlanScreen(
                             fontSize = 12.sp
                         )
 
+                        Text(
+                            text = "Weather updates are currently limited to today's forecast and may not match the day selected above.",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+
                         HorizontalDivider(color = CardBorder)
 
                         PlanCardSections(planText = plan.text, facts = facts)
