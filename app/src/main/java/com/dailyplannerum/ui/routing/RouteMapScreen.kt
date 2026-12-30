@@ -105,7 +105,7 @@ fun RouteMapScreen(preferences: UserPreferences) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Campus routes", style = MaterialTheme.typography.headlineSmall)
-        Text("Mock campus data · Schematic, not to scale")
+        Text(if (demo) "Mock campus data · Schematic, not to scale" else "Mock walking distances, shade and cover")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!demo, { demo = false }, { Text("Forecast") })
             FilterChip(demo, { demo = true }, { Text("Demo") })
@@ -132,8 +132,12 @@ fun RouteMapScreen(preferences: UserPreferences) {
         } else {
             LandmarkPicker("Start", start, graph.landmarks) { startId = it.id }
             LandmarkPicker("Destination", end, graph.landmarks) { endId = it.id }
-            RouteDiagram(graph, route?.edges.orEmpty().map { it.id }.toSet())
-            Text("Thick: selected route · Dashed: mostly covered · Dotted: mostly shaded with less cover")
+            if (demo) {
+                RouteDiagram(graph, route?.edges.orEmpty().map { it.id }.toSet())
+                Text("Thick: selected route · Dashed: mostly covered · Dotted: mostly shaded with less cover")
+            } else {
+                CampusLandmarkMap()
+            }
             when {
                 start == end -> Text("Start and destination are the same landmark.")
                 result == null -> Text("No connected route between these landmarks.")
