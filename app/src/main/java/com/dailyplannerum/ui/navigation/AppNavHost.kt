@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +51,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dailyplannerum.core.DailyPlanFacts
+import com.dailyplannerum.notifications.LocalAlertScheduler
+import com.dailyplannerum.notifications.LocalUserSnapshotStore
 import com.dailyplannerum.ui.admin.AdminScreen
 import com.dailyplannerum.ui.alerts.DailyPlanScreen
 import com.dailyplannerum.ui.alerts.NotificationSettingsScreen
@@ -86,8 +90,12 @@ enum class AppDestination(
  */
 @Composable
 fun DailyPlannerApp(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    notificationTarget: String? = null,
+    onNotificationTargetConsumed: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val snapshotStore = remember(context) { LocalUserSnapshotStore(context) }
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = viewModel()
     val timetableViewModel: TimetableViewModel = viewModel()
@@ -96,6 +104,34 @@ fun DailyPlannerApp(
     val timetableState by timetableViewModel.uiState.collectAsState()
     val preferencesState by preferencesViewModel.uiState.collectAsState()
     var latestPlanFacts by remember { mutableStateOf<DailyPlanFacts?>(null) }
+    var todaySubTab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(timetableState.entries) {
+        snapshotStore.saveClasses(timetableState.entries)
+    }
+
+    LaunchedEffect(preferencesState.preferences) {
+        snapshotStore.savePreferences(preferencesState.preferences)
+    }
+
+    LaunchedEffect(notificationTarget) {
+        when (notificationTarget) {
+            LocalAlertScheduler.TARGET_TODAY_PLAN -> {
+                todaySubTab = 0
+                navController.navigate(AppDestination.TODAY.route) { launchSingleTop = true }
+                onNotificationTargetConsumed()
+            }
+            LocalAlertScheduler.TARGET_TODAY_HEAT -> {
+                todaySubTab = 1
+                navController.navigate(AppDestination.TODAY.route) { launchSingleTop = true }
+                onNotificationTargetConsumed()
+            }
+            LocalAlertScheduler.TARGET_ROUTES -> {
+                navController.navigate(AppDestination.ROUTES.route) { launchSingleTop = true }
+                onNotificationTargetConsumed()
+            }
+        }
+    }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -191,15 +227,14 @@ fun DailyPlannerApp(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(AppDestination.TODAY.route) {
-                var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
                 Column(modifier = Modifier.fillMaxSize()) {
                     SegmentedTabBar(
                         tabs = listOf("AI Plan", "Heat Guide"),
-                        selectedIndex = selectedSubTab,
-                        onSelect = { selectedSubTab = it }
+                        selectedIndex = todaySubTab,
+                        onSelect = { todaySubTab = it }
                     )
                     Box(modifier = Modifier.weight(1f)) {
-                        if (selectedSubTab == 0) {
+                        if (todaySubTab == 0) {
                             DailyPlanScreen(
                                 classes = timetableState.entries,
                                 heatSensitivity = preferencesState.preferences.heatSensitivity,
@@ -246,6 +281,7 @@ fun DailyPlannerApp(
             composable(AppDestination.NOTIFICATION_SETTINGS.route) {
                 NotificationSettingsScreen(
                     currentFacts = latestPlanFacts,
+                    userPreferences = preferencesState.preferences,
                     onBackToPlan = { navController.popBackStack() }
                 )
             }

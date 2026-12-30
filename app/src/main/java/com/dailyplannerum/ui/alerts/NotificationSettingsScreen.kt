@@ -44,6 +44,7 @@ import com.dailyplannerum.core.AlertType
 import com.dailyplannerum.core.DailyPlanFacts
 import com.dailyplannerum.core.NotificationAlertPreferences
 import com.dailyplannerum.core.TimetableValidator
+import com.dailyplannerum.core.UserPreferences
 import com.dailyplannerum.notifications.LocalAlertScheduler
 import com.dailyplannerum.notifications.NotificationSettingsStore
 import com.dailyplannerum.ui.theme.BannerBorder
@@ -66,6 +67,7 @@ import com.dailyplannerum.ui.theme.TextSecondary
 fun NotificationSettingsScreen(
     modifier: Modifier = Modifier,
     currentFacts: DailyPlanFacts? = null,
+    userPreferences: UserPreferences = UserPreferences(),
     onBackToPlan: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -79,7 +81,8 @@ fun NotificationSettingsScreen(
         mutableStateMapOf(
             AlertType.MORNING_SUMMARY to alertPrefs.morningSummary.scheduledTimeHhMm,
             AlertType.RAIN_LEAVE to alertPrefs.rainLeave.scheduledTimeHhMm,
-            AlertType.HEAT_WINDOW to alertPrefs.heatWindow.scheduledTimeHhMm
+            AlertType.HEAT_WINDOW to alertPrefs.heatWindow.scheduledTimeHhMm,
+            AlertType.HYDRATION_REMINDER to alertPrefs.hydrationReminder.scheduledTimeHhMm
         )
     }
     val timeErrors = remember { mutableStateMapOf<AlertType, String?>() }
@@ -168,7 +171,8 @@ fun NotificationSettingsScreen(
                         val muted = NotificationAlertPreferences(
                             morningSummary = alertPrefs.morningSummary.copy(enabled = false),
                             rainLeave = alertPrefs.rainLeave.copy(enabled = false),
-                            heatWindow = alertPrefs.heatWindow.copy(enabled = false)
+                            heatWindow = alertPrefs.heatWindow.copy(enabled = false),
+                            hydrationReminder = alertPrefs.hydrationReminder.copy(enabled = false)
                         )
                         persistAndSync(muted, "All local alert channels muted.")
                     }
@@ -234,7 +238,12 @@ fun NotificationSettingsScreen(
                         pendingEnableType = type
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        val posted = LocalAlertScheduler.postPreviewForType(context, type, facts)
+                        val posted = LocalAlertScheduler.postPreviewForType(
+                            context = context,
+                            type = type,
+                            facts = facts,
+                            preferences = userPreferences
+                        )
                         feedbackBanner = if (posted) {
                             "Sent preview notification for ${type.displayTitle}."
                         } else {

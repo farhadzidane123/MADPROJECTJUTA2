@@ -3,7 +3,9 @@ package com.dailyplannerum.notifications
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -15,6 +17,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.dailyplannerum.MainActivity
 import com.dailyplannerum.R
 import com.dailyplannerum.core.AlertAdvisor
 import com.dailyplannerum.core.AlertChannelSetting
@@ -23,6 +26,7 @@ import com.dailyplannerum.core.AlertType
 import com.dailyplannerum.core.DailyPlanFacts
 import com.dailyplannerum.core.DailyPlanGenerator
 import com.dailyplannerum.core.NotificationAlertPreferences
+import com.dailyplannerum.core.UserPreferences
 import com.dailyplannerum.data.OpenMeteoClient
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -38,7 +42,8 @@ class NotificationSettingsStore(context: Context) {
         return NotificationAlertPreferences(
             morningSummary = loadType(AlertType.MORNING_SUMMARY),
             rainLeave = loadType(AlertType.RAIN_LEAVE),
-            heatWindow = loadType(AlertType.HEAT_WINDOW)
+            heatWindow = loadType(AlertType.HEAT_WINDOW),
+            hydrationReminder = loadType(AlertType.HYDRATION_REMINDER)
         )
     }
 
@@ -67,7 +72,7 @@ class NotificationSettingsStore(context: Context) {
 }
 
 /**
- * Creates three OS-level notification channels and schedules local WorkManager alerts
+ * Creates OS-level notification channels and schedules local WorkManager alerts
  * without requiring exact-alarm permissions or Cloud Functions/FCM (M4-FR1, M4-FR3).
  */
 object LocalAlertScheduler {
@@ -75,6 +80,12 @@ object LocalAlertScheduler {
     const val CHANNEL_MORNING = "um_planner_morning_summary"
     const val CHANNEL_RAIN = "um_planner_rain_leave"
     const val CHANNEL_HEAT = "um_planner_heat_window"
+    const val CHANNEL_HYDRATION = "um_planner_hydration_reminder"
+
+    const val EXTRA_TARGET_DESTINATION = "um_planner_target_destination"
+    const val TARGET_TODAY_PLAN = "today_plan"
+    const val TARGET_TODAY_HEAT = "today_heat"
+    const val TARGET_ROUTES = "routes"
 
     internal const val KEY_ALERT_TYPE = "alert_type"
 
@@ -103,6 +114,13 @@ object LocalAlertScheduler {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = AlertType.HEAT_WINDOW.description
+            },
+            NotificationChannel(
+                CHANNEL_HYDRATION,
+                AlertType.HYDRATION_REMINDER.displayTitle,
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = AlertType.HYDRATION_REMINDER.description
             }
         )
         manager.createNotificationChannels(channels)
@@ -159,22 +177,34 @@ object LocalAlertScheduler {
 
     /**
      * Posts a local notification immediately if [hasNotificationPermission] is true.
-     * Used both by [LocalAlertWorker] and the in-app "Send Preview" button for NFR/FR demos.
+     * Tapping the notification opens the matching in-app screen.
      */
     fun postNotification(context: Context, payload: AlertPayload): Boolean {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) return false
+
+        val tapIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_TARGET_DESTINATION, targetDestinationFor(payload.type))
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationIdFor(payload.type),
+            tapIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(context, channelIdFor(payload.type))
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(payload.title)
             .setContentText(payload.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(payload.body))
+            .setContentIntent(pendingIntent)
             .setPriority(
-                if (payload.type == AlertType.MORNING_SUMMARY) {
-                    NotificationCompat.PRIORITY_DEFAULT
-                } else {
+                if (payload.type == AlertType.RAIN_LEAVE || payload.type == AlertType.HEAT_WINDOW) {
                     NotificationCompat.PRIORITY_HIGH
+                } else {
+                    NotificationCompat.PRIORITY_DEFAULT
                 }
             )
             .setAutoCancel(true)
@@ -189,25 +219,39 @@ object LocalAlertScheduler {
     /**
      * Builds a preview [AlertPayload] for demo/testing even when current skies are mild.
      */
-    fun postPreviewForType(context: Context, type: AlertType, facts: DailyPlanFacts): Boolean {
-        val payload = AlertAdvisor.buildAlertPayload(type, facts) ?: AlertPayload(
+    fun postPreviewForType(
+        context: Context,
+        type: AlertType,
+        facts: DailyPlanFacts,
+        preferences: UserPreferences = UserPreferences()
+    ): Boolean {
+        val payload = AlertAdvisor.buildAlertPayload(type, facts, preferences) ?: AlertPayload(
             type = type,
             title = "${type.displayTitle} (Preview)",
-            body = "No active ${type.displayTitle.lowercase()} hazard right now (${facts.dayLabel}: peak risk ${facts.peakRisk.name}, max rain ${facts.maxRainProbability}%)."
+            body = "No active ${type.displayTitle.lowercase()} right now (${facts.dayLabel}: peak heat ${facts.peakRisk.name}, max rain ${facts.maxRainProbability}%)."
         )
         return postNotification(context, payload)
+    }
+
+    private fun targetDestinationFor(type: AlertType): String = when (type) {
+        AlertType.MORNING_SUMMARY -> TARGET_TODAY_PLAN
+        AlertType.RAIN_LEAVE -> TARGET_ROUTES
+        AlertType.HEAT_WINDOW,
+        AlertType.HYDRATION_REMINDER -> TARGET_TODAY_HEAT
     }
 
     private fun channelIdFor(type: AlertType): String = when (type) {
         AlertType.MORNING_SUMMARY -> CHANNEL_MORNING
         AlertType.RAIN_LEAVE -> CHANNEL_RAIN
         AlertType.HEAT_WINDOW -> CHANNEL_HEAT
+        AlertType.HYDRATION_REMINDER -> CHANNEL_HYDRATION
     }
 
     private fun notificationIdFor(type: AlertType): Int = when (type) {
         AlertType.MORNING_SUMMARY -> 4101
         AlertType.RAIN_LEAVE -> 4102
         AlertType.HEAT_WINDOW -> 4103
+        AlertType.HYDRATION_REMINDER -> 4104
     }
 
     private fun workNameFor(type: AlertType): String = "um_local_alert_${type.name.lowercase()}"
@@ -231,22 +275,31 @@ class LocalAlertWorker(
             return Result.success()
         }
 
+        val snapshotStore = LocalUserSnapshotStore(applicationContext)
+        val savedClasses = snapshotStore.loadClasses()
+        val savedUserPrefs = snapshotStore.loadPreferences()
+
         val weatherSnapshot = OpenMeteoClient(applicationContext).fetchUmWeather()
         val facts = DailyPlanGenerator.buildFacts(
             dayOfWeek = currentDayName(),
-            classes = emptyList(),
-            hourlyWeather = weatherSnapshot.hourly
+            classes = savedClasses,
+            hourlyWeather = weatherSnapshot.hourly,
+            heatSensitivity = savedUserPrefs.heatSensitivity
         )
 
-        AlertAdvisor.buildAlertPayload(alertType, facts)?.let { payload ->
+        AlertAdvisor.buildAlertPayload(alertType, facts, savedUserPrefs)?.let { payload ->
             LocalAlertScheduler.postNotification(applicationContext, payload)
         }
 
-        // Chain the next daily evaluation at the user's configured HH:mm time.
+        val nextTargetTime = AlertAdvisor.computeSmartTriggerTimeHhMm(
+            type = alertType,
+            configuredTimeHhMm = setting.scheduledTimeHhMm,
+            facts = facts
+        )
         LocalAlertScheduler.scheduleNext(
             context = applicationContext,
             type = alertType,
-            targetTimeHhMm = setting.scheduledTimeHhMm
+            targetTimeHhMm = nextTargetTime
         )
         return Result.success()
     }
