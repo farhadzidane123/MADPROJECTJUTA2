@@ -47,6 +47,7 @@ import com.dailyplannerum.ui.auth.AuthViewModel
 import com.dailyplannerum.ui.heat.HeatGuideScreen
 import com.dailyplannerum.ui.profile.PreferencesScreen
 import com.dailyplannerum.ui.profile.PreferencesViewModel
+import com.dailyplannerum.ui.routing.RouteMapScreen
 import com.dailyplannerum.ui.theme.CardBorder
 import com.dailyplannerum.ui.theme.CyanFocus
 import com.dailyplannerum.ui.theme.NavyBg
@@ -62,6 +63,7 @@ enum class AppDestination(
     AUTH(route = "auth", label = "Account", showInBottomBar = true),
     TIMETABLE(route = "timetable", label = "Timetable", showInBottomBar = true),
     HEAT_GUIDE(route = "heat_guide", label = "Heat Guide", showInBottomBar = true),
+    ROUTES(route = "routes", label = "Routes", showInBottomBar = true),
     PREFERENCES(route = "preferences", label = "Preferences", showInBottomBar = true)
 }
 
@@ -194,6 +196,10 @@ fun DailyPlannerApp(
                 )
             }
 
+            composable(AppDestination.ROUTES.route) {
+                RouteMapScreen(preferences = preferencesState.preferences)
+            }
+
             composable(AppDestination.PREFERENCES.route) {
                 PreferencesScreen(
                     viewModel = preferencesViewModel
@@ -265,6 +271,14 @@ private fun NavTabIcon(destination: AppDestination) {
                     )
                 }
             }
+            AppDestination.ROUTES -> {
+                val start = Offset(size.width * 0.2f, size.height * 0.8f)
+                val end = Offset(size.width * 0.8f, size.height * 0.2f)
+                drawLine(color, start, end, strokeWidth = stroke.width)
+                drawCircle(color, radius = 2.dp.toPx(), center = start)
+                drawCircle(color, radius = 2.dp.toPx(), center = end)
+            }
+
             AppDestination.PREFERENCES -> {
                 val ys = listOf(0.25f, 0.5f, 0.75f)
                 val knobXs = listOf(0.35f, 0.68f, 0.45f)
