@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplannerum.core.ClassEntry
@@ -318,12 +323,7 @@ fun DailyPlanScreen(
 
                         HorizontalDivider(color = CardBorder)
 
-                        Text(
-                            text = plan.text,
-                            color = TextPrimary,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp
-                        )
+                        FormattedPlanText(text = plan.text)
                     }
                 }
 
@@ -476,16 +476,119 @@ private fun UnderlyingFactsCard(facts: DailyPlanFacts) {
                 }
             }
         )
-        FactDetailRow(
-            title = "Rain Windows",
-            detail = if (facts.rainWindows.isEmpty()) {
-                "None (>= ${DailyPlanGenerator.RAIN_PROBABILITY_THRESHOLD}% or >= ${DailyPlanGenerator.RAIN_MM_THRESHOLD} mm)"
+        RainWindowsSection(rainWindows = facts.rainWindows)
+    }
+}
+
+@Composable
+private fun FormattedPlanText(text: String) {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        lines.forEach { line ->
+            val isBullet = line.startsWith("- ") || line.startsWith("• ")
+            val cleanLine = if (isBullet) line.drop(2).trimStart() else line
+            val colonIdx = cleanLine.indexOf(':')
+            val hasLabel = colonIdx in 1..30
+
+            val styledText = if (hasLabel) {
+                val label = cleanLine.substring(0, colonIdx + 1)
+                val body = cleanLine.substring(colonIdx + 1).trimStart()
+                val isDisclaimer = label.startsWith("Disclaimer", ignoreCase = true)
+                buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = if (isDisclaimer) TextSecondary else CyanFocus,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append(label)
+                    }
+                    if (body.isNotEmpty()) {
+                        append(" ")
+                        withStyle(
+                            SpanStyle(
+                                color = if (isDisclaimer) TextSecondary else TextPrimary
+                            )
+                        ) {
+                            append(body)
+                        }
+                    }
+                }
             } else {
-                facts.rainWindows.joinToString(", ") {
-                    "${it.hourTime} (${it.precipitationProbability}%, ${String.format(Locale.US, "%.1f", it.precipitationMm)} mm)"
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = TextPrimary)) {
+                        append(cleanLine)
+                    }
                 }
             }
+
+            if (isBullet) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = "•",
+                        color = CyanFocus,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = styledText,
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                Text(
+                    text = styledText,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RainWindowsSection(rainWindows: List<com.dailyplannerum.core.RainWindow>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Rain Windows",
+            color = TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
         )
+        if (rainWindows.isEmpty()) {
+            Text(
+                text = "None (>= ${DailyPlanGenerator.RAIN_PROBABILITY_THRESHOLD}% or >= ${DailyPlanGenerator.RAIN_MM_THRESHOLD} mm)",
+                color = TextPrimary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                rainWindows.forEach { rw ->
+                    Text(
+                        text = "${rw.hourTime} · ${rw.precipitationProbability}% · ${String.format(Locale.US, "%.1f", rw.precipitationMm)}mm",
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .background(SegmentedBg, RoundedCornerShape(8.dp))
+                            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -505,9 +608,9 @@ private fun FactDetailRow(
     title: String,
     detail: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(text = title, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Text(text = detail, color = TextPrimary, fontSize = 13.sp)
+        Text(text = detail, color = TextPrimary, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }
 
